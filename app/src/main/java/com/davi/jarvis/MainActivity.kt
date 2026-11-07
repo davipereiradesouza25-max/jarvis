@@ -95,7 +95,6 @@ class MainActivity : Activity() {
     private var busy = false
     private var listening = false
     private var active = false
-    @Volatile private var lastError = "Não consegui falar com a IA."
 
     private val prefs by lazy { getSharedPreferences("jarvis", MODE_PRIVATE) }
 
@@ -390,13 +389,16 @@ class MainActivity : Activity() {
         val part = JSONObject().put("text", text)
         history.put(JSONObject().put("role", role).put("parts", JSONArray().put(part)))
         while (history.length() > 10) history.remove(0)
+        while (history.length() > 0 && history.getJSONObject(0).getString("role") == "model") {
+            history.remove(0)
+        }
     }
 
     private fun post(url: String, headers: Map<String, String>, body: JSONObject): Pair<Int, String> {
         val con = URL(url).openConnection() as HttpURLConnection
         con.requestMethod = "POST"
         con.connectTimeout = 15000
-        con.readTimeout = 30000
+        con.readTimeout = 40000
         con.setRequestProperty("Content-Type", "application/json")
         for ((k, v) in headers) con.setRequestProperty(k, v)
         con.doOutput = true
@@ -407,37 +409,63 @@ class MainActivity : Activity() {
         return Pair(code, txt)
     }
 
-    private fun callGemini(sys: String): String? {
-        val key = geminiKey()
-        if (key.isEmpty()) return null
+    private fun errMsg(txt: String): String {
         return try {
-            val body = JSONObject()
-                .put("system_instruction", JSONObject().put("parts",
-                    JSONArray().put(JSONObject().put("text", sys))))
-                .put("contents", history)
-            val res = post(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",
-                mapOf("x-goog-api-key" to key),
-                body
-            )
-            if (res.first == 200) {
-                JSONObject(res.second).getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts")
-                    .getJSONObject(0).getString("text")
-                    .replace("*", "").trim()
-            } else {
-                lastError = "Erro ${res.first} do Gemini."
-                null
-            }
+            JSONObject(txt).getJSONObject("error").getString("message").take(120)
         } catch (e: Exception) {
-            lastError = "Não consegui falar com o Gemini."
-            null
+            ""
         }
     }
 
-    private fun callGroq(sys: String): String? {
+    private fun callGemini(sys: String): Pair<String?, String> {
+        val key = geminiKey()
+        if (key.isEmpty()) return Pair(null, "Sem chave do Gemini.")
+        val models = listOf("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash")
+        var err = "Erro desconhecido."
+        for (m in models) {
+            try {
+                val body = JSONObject()
+                    .put("system_instruction", JSONObject().put("parts",
+                        JSONArray().put(JSONObject().put("text", sys))))
+                    .put("contents", history)
+                val res = post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent",
+                    mapOf("x-goog-api-key" to key),
+                    body
+                )
+                if (res.first == 200) {
+                    val cands = JSONObject(res.second).optJSONArray("candidates")
+                    if (cands == null || cands.length() == 0) {
+                        err = "Gemini não devolveu resposta."
+                        continue
+                    }
+                    val parts = cands.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
+                    val sb = StringBuilder()
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            sb.append(parts.getJSONObject(i).optString("text", ""))
+                        }
+                    }
+                    val t = sb.toString().replace("*", "").trim()
+                    if (t.isEmpty()) {
+                        err = "Resposta vazia do Gemini."
+                        continue
+                    }
+                    return Pair(t, "")
+                } else {
+                    err = "Gemini ${res.first}: " + errMsg(res.second)
+                    if (res.first == 400 || res.first == 401 || res.first == 403) return Pair(null, err)
+                }
+            } catch (e: Exception) {
+                err = "Falha de conexão (" + e.javaClass.simpleName + ")"
+            }
+        }
+        return Pair(null, err)
+    }
+
+    private fun callGroq(sys: String): Pair<String?, String> {
         val key = groqKey()
-        if (key.isEmpty()) return null
+        if (key.isEmpty()) return Pair(null, "Sem chave da Groq.")
         return try {
             val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", sys))
             for (i in 0 until history.length()) {
@@ -455,16 +483,15 @@ class MainActivity : Activity() {
                 body
             )
             if (res.first == 200) {
-                JSONObject(res.second).getJSONArray("choices").getJSONObject(0)
+                val t = JSONObject(res.second).getJSONArray("choices").getJSONObject(0)
                     .getJSONObject("message").getString("content")
                     .replace("*", "").trim()
+                if (t.isEmpty()) Pair(null, "Resposta vazia da Groq.") else Pair(t, "")
             } else {
-                lastError = "Erro ${res.first} da Groq."
-                null
+                Pair(null, "Groq ${res.first}: " + errMsg(res.second))
             }
         } catch (e: Exception) {
-            lastError = "Não consegui falar com a Groq."
-            null
+            Pair(null, "Groq: falha de conexão (" + e.javaClass.simpleName + ")")
         }
     }
 
@@ -476,21 +503,13 @@ class MainActivity : Activity() {
             val mem = readMemory()
             val sys = if (mem.isBlank()) systemPrompt else
                 systemPrompt + "\n\nMemória de conversas passadas (use só se for relevante):\n" + mem
-            val reply = callGemini(sys) ?: callGroq(sys)
+            var res = callGemini(sys)
+            if (res.first == null && groqKey().isNotEmpty()) {
+                val g = callGroq(sys)
+                res = if (g.first != null) g else Pair(null, res.second + " | " + g.second)
+            }
             val out: String
-            if (reply != null) {
-                addTurn("model", reply)
-                saveMemory(text, reply)
-                out = reply
-            } else {
-                history.remove(history.length() - 1)
-                out = lastError
-            }
-            runOnUiThread {
-                status.text = out
-                val speak = if (out.length > 3500) out.take(3500) else out
-                tts?.speak(speak, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-            }
-        }.start()
-    }
-}
+            if (res.first != null) {
+                out = res.first!!
+                addTurn("model", out)
+      
