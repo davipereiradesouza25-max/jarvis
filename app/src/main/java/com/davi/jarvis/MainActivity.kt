@@ -512,4 +512,29 @@ class MainActivity : Activity() {
             if (res.first != null) {
                 out = res.first!!
                 addTurn("model", out)
-      
+
+            } else {
+                out = "Não consegui obter uma resposta. " + res.second
+            }
+
+            saveMemory(text, out)
+
+            runOnUiThread {
+                status.text = out
+
+                val speechResult = tts?.speak(
+                    out,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "jarvis_reply"
+                )
+
+                if (speechResult == null ||
+                    speechResult == TextToSpeech.ERROR
+                ) {
+                    finishSpeaking()
+                }
+            }
+        }.start()
+    }
+}
