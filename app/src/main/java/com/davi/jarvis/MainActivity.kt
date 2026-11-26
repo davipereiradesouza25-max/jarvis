@@ -602,7 +602,6 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
 
-        params.maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
         params.bottomMargin = dp(8)
 
         params.gravity = if (user) {
