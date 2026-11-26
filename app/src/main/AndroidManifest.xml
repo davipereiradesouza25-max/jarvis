@@ -1,42 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
-    <!-- Fundo escuro -->
-    <path
-        android:fillColor="#071426"
-        android:pathData="M0,0 L108,0 L108,108 L0,108 Z"/>
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+    </queries>
 
-    <!-- Anel externo -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#168BFF"
-        android:strokeWidth="3"
-        android:pathData="M54,12 A42,42 0,1 1,53.9 12"/>
+    <application
+        android:label="Jarvis"
+        android:icon="@drawable/ic_jarvis"
+        android:roundIcon="@drawable/ic_jarvis"
+        android:usesCleartextTraffic="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-    <!-- Anel interno -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#35C8FF"
-        android:strokeWidth="2"
-        android:pathData="M54,23 A31,31 0,1 1,53.9 23"/>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
 
-    <!-- Núcleo -->
-    <path
-        android:fillColor="#087BFF"
-        android:pathData="M54,34 L70,43 L70,65 L54,74 L38,65 L38,43 Z"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
 
-    <!-- Centro brilhante -->
-    <path
-        android:fillColor="#A7EEFF"
-        android:pathData="M54,42 L64,48 L64,60 L54,66 L44,60 L44,48 Z"/>
-
-    <!-- Detalhe central -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,47 L60,54 L54,61 L48,54 Z"/>
-
-</vector>
+        </activity>
+    </application>
+</manifest>
