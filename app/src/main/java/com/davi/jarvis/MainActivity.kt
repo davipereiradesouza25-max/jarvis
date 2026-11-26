@@ -594,6 +594,10 @@ class MainActivity : Activity() {
         val content = label(message, 13f, WHITE)
         content.setPadding(0, dp(4), 0, 0)
 
+        // Correção: maxWidth pertence ao TextView.
+        content.maxWidth =
+            (resources.displayMetrics.widthPixels * 0.78f).toInt()
+
         bubble.addView(name)
         bubble.addView(content)
 
@@ -661,24 +665,15 @@ class MainActivity : Activity() {
         geminiInput.setText("")
         groqInput.setText("")
 
-        status.text = "Configurações salvas!"
-        settingsPanel.visibility = View.GONE
-
-        startListening()
+        status.text = "Configurações salvas."
     }
 
     private fun pickVault() {
-        val i = Intent(
-            Intent.ACTION_OPEN_DOCUMENT_TREE
-        ).addFlags(
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        )
-
-        startActivityForResult(i, 42)
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        startActivityForResult(intent, 100)
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -686,48 +681,48 @@ class MainActivity : Activity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode == 42 && resultCode == RESULT_OK) {
+        if (
+            requestCode == 100 &&
+            resultCode == Activity.RESULT_OK
+        ) {
             val uri = data?.data ?: return
 
-            try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
 
-                prefs.edit()
-                    .putString("vault", uri.toString())
-                    .apply()
+            prefs.edit()
+                .putString("vault", uri.toString())
+                .apply()
 
-                status.text = "Pasta do Obsidian conectada!"
-                settingsPanel.visibility = View.GONE
-
-            } catch (e: Exception) {
-                status.text = "Não consegui usar essa pasta."
-            }
+            status.text = "Pasta do Obsidian conectada."
         }
     }
 
     private fun sendTyped() {
-        val t = msgInput.text.toString().trim()
+        val message = msgInput.text.toString().trim()
 
-        if (t.isEmpty() || busy) return
-
-        if (!hasKey()) {
-            status.text = "Salve uma chave em Configurações primeiro."
-            return
-        }
+        if (message.isEmpty()) return
 
         msgInput.setText("")
-        recognizer?.cancel()
-        listening = false
-
-        ask(t)
+        addMessage("VOCÊ", message, true)
+        ask(message)
     }
 
     private fun manualListen() {
-        if (busy) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Reconhecimento de voz indisponível."
+            return
+        }
+
+        if (listening) {
+            recognizer?.cancel()
+            listening = false
+            micButton.text = "MIC"
+            return
+        }
 
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
@@ -740,188 +735,383 @@ class MainActivity : Activity() {
             return
         }
 
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.text = "Reconhecimento de voz indisponível."
-            return
-        }
+        startListening()
+    }
 
-        if (recognizer == null) {
+    private fun startListening() {
+        try {
+            recognizer?.destroy()
+
             recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(listener)
+
+            recognizer?.setRecognitionListener(
+                object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        listening = true
+                        micButton.text = "OUVINDO"
+                        status.text = "Estou ouvindo..."
+                    }
+
+                    override fun onBeginningOfSpeech() {}
+
+                    override fun onRmsChanged(rmsdB: Float) {}
+
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+
+                    override fun onEndOfSpeech() {
+                        listening = false
+                        micButton.text = "MIC"
+                    }
+
+                    override fun onError(error: Int) {
+                        listening = false
+                        micButton.text = "MIC"
+                        status.text = "Não consegui entender. Tente novamente."
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        listening = false
+                        micButton.text = "MIC"
+
+                        val matches = results?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )
+
+                        val text = matches?.firstOrNull()?.trim()
+
+                        if (!text.isNullOrEmpty()) {
+                            addMessage("VOCÊ", text, true)
+                            ask(text)
+                        }
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) {}
+
+                    override fun onEvent(
+                        eventType: Int,
+                        params: Bundle?
+                    ) {}
+                }
+            )
+
+            val intent = Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+            ).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    "pt-BR"
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
+                    "pt-BR"
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_PARTIAL_RESULTS,
+                    false
+                )
+            }
+
+            recognizer?.startListening(intent)
+
+        } catch (e: Exception) {
+            listening = false
+            micButton.text = "MIC"
+            status.text = "Erro ao iniciar o microfone."
         }
-
-        recognizer?.cancel()
-        listening = true
-
-        status.text = "Escutando seu comando..."
-
-        val intent = Intent(
-            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-        ).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                "pt-BR"
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                "Fale com o JARVIS"
-            )
-        }
-
-        recognizer?.startListening(intent)
     }
 
-    override fun onRequestPermissionsResult(
-        code: Int,
-        perms: Array<out String>,
-        res: IntArray
-    ) {
-        super.onRequestPermissionsResult(code, perms, res)
-        startListening()
-    }
+    private fun speak(text: String) {
+        if (text.isBlank()) return
 
-    override fun onResume() {
-        super.onResume()
-        active = true
-        startListening()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        active = false
-        listening = false
-        recognizer?.cancel()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        recognizer?.destroy()
-        tts?.shutdown()
+        tts?.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "jarvis_${System.currentTimeMillis()}"
+        )
     }
 
     private fun finishSpeaking() {
         runOnUiThread {
             sphere.talking = false
-            busy = false
-
-            handler.postDelayed(
-                { startListening() },
-                400
-            )
+            status.text = "Pronto para receber comandos."
         }
     }
 
-    private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(p: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(v: Float) {}
-        override fun onBufferReceived(b: ByteArray?) {}
-        override fun onEndOfSpeech() {}
-        override fun onEvent(t: Int, p: Bundle?) {}
-        override fun onPartialResults(p: Bundle?) {}
-
-        override fun onError(error: Int) {
-            listening = false
-
-            if (active && !busy) {
-                handler.postDelayed(
-                    { startListening() },
-                    700
-                )
-            }
-        }
-
-        override fun onResults(results: Bundle?) {
-            listening = false
-
-            val text = results
-                ?.getStringArrayList(
-                    SpeechRecognizer.RESULTS_RECOGNITION
-                )
-                ?.firstOrNull() ?: ""
-
-            if (text.isNotBlank()) {
-                if (
-                    text.contains("jarvis", ignoreCase = true) ||
-                    !text.contains("jarvis", ignoreCase = true)
-                ) {
-                    if (hasKey()) {
-                        ask(text)
-                    } else {
-                        status.text = "Configure uma chave primeiro."
-                    }
-                }
-            } else if (active && !busy) {
-                handler.postDelayed(
-                    { startListening() },
-                    300
-                )
-            }
-        }
-    }
-
-    private fun startListening() {
-        if (!active || busy || listening) return
-        if (!hasKey()) return
-
-        if (
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) return
-
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.text =
-                "Reconhecimento de voz indisponível neste celular."
+    private fun ask(message: String) {
+        if (busy) {
+            status.text = "Aguarde, estou respondendo."
             return
         }
 
-        if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(listener)
+        if (!hasKey()) {
+            status.text = "Configure uma chave do Gemini ou da Groq."
+            addMessage(
+                "JARVIS",
+                "Preciso que você configure uma chave de API primeiro.",
+                false
+            )
+            return
         }
 
-        val intent = Intent(
-            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-        ).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                "pt-BR"
-            )
-        }
+        busy = true
+        status.text = "Processando sua mensagem..."
 
-        listening = true
-        status.text = "Ouvindo... diga: Jarvis, ..."
+        history.put(
+            JSONObject()
+                .put("role", "user")
+                .put("content", message)
+        )
 
-        recognizer?.startListening(intent)
+        Thread {
+            var answer = ""
+
+            try {
+                if (geminiKey().isNotEmpty()) {
+                    answer = askGemini(message)
+                }
+
+                if (
+                    answer.isBlank() &&
+                    groqKey().isNotEmpty()
+                ) {
+                    answer = askGroq(message)
+                }
+
+            } catch (e: Exception) {
+                answer = ""
+            }
+
+            if (answer.isBlank()) {
+                answer = "Não consegui obter uma resposta agora. Verifique sua conexão e as configurações das APIs."
+            }
+
+            val finalAnswer = answer
+
+            history.put(
+                JSONObject()
+                    .put("role", "assistant")
+                    .put("content", finalAnswer)
+            )
+
+            saveMemory(message, finalAnswer)
+
+            runOnUiThread {
+                busy = false
+                status.text = "Resposta recebida."
+                addMessage("JARVIS", finalAnswer, false)
+                speak(finalAnswer)
+            }
+        }.start()
     }
 
-    // ---------- MEMÓRIA OBSIDIAN ----------
+    private fun askGemini(message: String): String {
+        val models = listOf(
+            "gemini-2.5-flash",
+            "gemini-flash-latest"
+        )
 
-    private fun memUri(): Uri? {
-        val vs = prefs.getString("vault", null) ?: return null
-
-        return try {
-            val tree = Uri.parse(vs)
-            val rootId = DocumentsContract.getTreeDocumentId(tree)
-
-            val children =
-                DocumentsContract.buildChildDocumentsUriUsingTree(
-                    tree,
-                    rootId
+        for (model in models) {
+            try {
+                val url = URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/" +
+                        model +
+                        ":generateContent?key=" +
+                        geminiKey()
                 )
 
-            var found: Uri? = null
+                val connection =
+                    url.openConnection() as HttpURLConnection
 
-            contentResolver.query(
-                children,
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json"
+                )
+
+                val contents = JSONArray()
+
+                contents.put(
+                    JSONObject()
+                        .put(
+                            "parts",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "text",
+                                    systemPrompt +
+                                        "\n\nHistórico:\n" +
+                                        history.toString() +
+                                        "\n\nMensagem atual: " +
+                                        message
+                                )
+                            )
+                        )
+                )
+
+                val body = JSONObject()
+                    .put("contents", contents)
+
+                connection.outputStream.use {
+                    it.write(body.toString().toByteArray())
+                }
+
+                val responseCode = connection.responseCode
+
+                val response = if (responseCode in 200..299) {
+                    connection.inputStream.bufferedReader().use {
+                        it.readText()
+                    }
+                } else {
+                    connection.errorStream?.bufferedReader()?.use {
+                        it.readText()
+                    } ?: ""
+                }
+
+                connection.disconnect()
+
+                if (responseCode !in 200..299) {
+                    continue
+                }
+
+                val json = JSONObject(response)
+
+                val candidates = json.optJSONArray("candidates")
+                    ?: continue
+
+                val content = candidates
+                    .optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?: continue
+
+                val parts = content.optJSONArray("parts")
+                    ?: continue
+
+                val text = parts
+                    .optJSONObject(0)
+                    ?.optString("text")
+                    ?: ""
+
+                if (text.isNotBlank()) return text.trim()
+
+            } catch (e: Exception) {
+                continue
+            }
+        }
+
+        return ""
+    }
+
+    private fun askGroq(message: String): String {
+        val url = URL(
+            "https://api.groq.com/openai/v1/chat/completions"
+        )
+
+        val connection =
+            url.openConnection() as HttpURLConnection
+
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 20000
+        connection.readTimeout = 60000
+        connection.doOutput = true
+
+        connection.setRequestProperty(
+            "Content-Type",
+            "application/json"
+        )
+
+        connection.setRequestProperty(
+            "Authorization",
+            "Bearer ${groqKey()}"
+        )
+
+        val messages = JSONArray()
+
+        messages.put(
+            JSONObject()
+                .put("role", "system")
+                .put("content", systemPrompt)
+        )
+
+        val start = maxOf(0, history.length() - 12)
+
+        for (i in start until history.length()) {
+            val item = history.optJSONObject(i) ?: continue
+
+            messages.put(item)
+        }
+
+        val body = JSONObject()
+            .put("model", groqModel())
+            .put("messages", messages)
+            .put("temperature", 0.7)
+            .put("max_tokens", 500)
+
+        connection.outputStream.use {
+            it.write(body.toString().toByteArray())
+        }
+
+        val responseCode = connection.responseCode
+
+        val response = if (responseCode in 200..299) {
+            connection.inputStream.bufferedReader().use {
+                it.readText()
+            }
+        } else {
+            connection.errorStream?.bufferedReader()?.use {
+                it.readText()
+            } ?: ""
+        }
+
+        connection.disconnect()
+
+        if (responseCode !in 200..299) {
+            return ""
+        }
+
+        val json = JSONObject(response)
+
+        val choices = json.optJSONArray("choices")
+            ?: return ""
+
+        return choices
+            .optJSONObject(0)
+            ?.optJSONObject("message")
+            ?.optString("content")
+            ?.trim()
+            ?: ""
+    }
+
+    private fun saveMemory(
+        question: String,
+        answer: String
+    ) {
+        val vault = prefs.getString("vault", "") ?: ""
+
+        if (vault.isBlank()) return
+
+        try {
+            val uri = Uri.parse(vault)
+
+            val fileName = "Jarvis-Memoria.md"
+
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                uri,
+                DocumentsContract.getTreeDocumentId(uri)
+            )
+
+            val cursor = contentResolver.query(
+                childrenUri,
                 arrayOf(
                     DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME
@@ -929,421 +1119,90 @@ class MainActivity : Activity() {
                 null,
                 null,
                 null
-            )?.use { c ->
-                while (found == null && c.moveToNext()) {
-                    val name = c.getString(1) ?: ""
+            )
 
-                    if (name.startsWith("Jarvis-Memoria")) {
-                        found =
+            var fileUri: Uri? = null
+
+            cursor?.use {
+                while (it.moveToNext()) {
+                    val name = it.getString(1)
+
+                    if (name == fileName) {
+                        val id = it.getString(0)
+
+                        fileUri =
                             DocumentsContract.buildDocumentUriUsingTree(
-                                tree,
-                                c.getString(0)
+                                uri,
+                                id
                             )
+
+                        break
                     }
                 }
             }
 
-            found ?: DocumentsContract.createDocument(
-                contentResolver,
-                DocumentsContract.buildDocumentUriUsingTree(
-                    tree,
-                    rootId
-                ),
-                "text/markdown",
-                "Jarvis-Memoria.md"
-            )
-
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun readMemory(): String {
-        val u = memUri() ?: return ""
-
-        return try {
-            val t = contentResolver
-                .openInputStream(u)
-                ?.bufferedReader()
-                ?.use { it.readText() } ?: ""
-
-            if (t.length > 2500) {
-                t.takeLast(2500)
-            } else {
-                t
+            if (fileUri == null) {
+                fileUri = DocumentsContract.createDocument(
+                    contentResolver,
+                    uri,
+                    "text/markdown",
+                    fileName
+                )
             }
 
-        } catch (e: Exception) {
-            ""
-        }
-    }
+            val target = fileUri ?: return
 
-    private fun saveMemory(user: String, reply: String) {
-        val u = memUri() ?: return
+            val oldText = try {
+                contentResolver.openInputStream(target)
+                    ?.bufferedReader()
+                    ?.use { it.readText() }
+                    ?: ""
+            } catch (e: Exception) {
+                ""
+            }
 
-        try {
-            val old = contentResolver
-                .openInputStream(u)
-                ?.bufferedReader()
-                ?.use { it.readText() } ?: ""
-
-            val stamp = SimpleDateFormat(
-                "yyyy-MM-dd HH:mm",
-                Locale.getDefault()
+            val date = SimpleDateFormat(
+                "dd/MM/yyyy HH:mm",
+                Locale("pt", "BR")
             ).format(Date())
 
-            val u1 = user.replace("\n", " ")
-            val r1 = reply.replace("\n", " ")
+            val newText = oldText +
+                "\n\n## Conversa - $date\n\n" +
+                "**Davi:** $question\n\n" +
+                "**JARVIS:** $answer\n"
 
-            val line =
-                "- $stamp | Davi: $u1 | Jarvis: $r1\n"
-
-            contentResolver
-                .openOutputStream(u, "wt")
-                ?.use {
-                    it.write((old + line).toByteArray())
-                }
-
-        } catch (e: Exception) {
-        }
-    }
-
-    // ---------- INTELIGÊNCIA ARTIFICIAL ----------
-
-    private fun addTurn(role: String, text: String) {
-        val part = JSONObject().put("text", text)
-
-        history.put(
-            JSONObject()
-                .put("role", role)
-                .put("parts", JSONArray().put(part))
-        )
-
-        while (history.length() > 10) {
-            history.remove(0)
-        }
-
-        while (
-            history.length() > 0 &&
-            history.getJSONObject(0).getString("role") == "model"
-        ) {
-            history.remove(0)
-        }
-    }
-
-    private fun post(
-        url: String,
-        headers: Map<String, String>,
-        body: JSONObject
-    ): Pair<Int, String> {
-
-        val con = URL(url).openConnection() as HttpURLConnection
-
-        con.requestMethod = "POST"
-        con.connectTimeout = 20000
-        con.readTimeout = 60000
-
-        con.setRequestProperty(
-            "Content-Type",
-            "application/json"
-        )
-
-        for ((k, v) in headers) {
-            con.setRequestProperty(k, v)
-        }
-
-        con.doOutput = true
-
-        con.outputStream.use {
-            it.write(body.toString().toByteArray())
-        }
-
-        val code = con.responseCode
-
-        val stream =
-            if (code in 200..299) {
-                con.inputStream
-            } else {
-                con.errorStream
-            }
-
-        val txt = stream
-            ?.bufferedReader()
-            ?.use { it.readText() } ?: ""
-
-        con.disconnect()
-
-        return Pair(code, txt)
-    }
-
-    private fun errMsg(txt: String): String {
-        return try {
-            JSONObject(txt)
-                .getJSONObject("error")
-                .getString("message")
-                .take(250)
-        } catch (e: Exception) {
-            txt.take(250)
-        }
-    }
-
-    private fun callGemini(sys: String): Pair<String?, String> {
-        val key = geminiKey()
-
-        if (key.isEmpty()) {
-            return Pair(null, "Sem chave do Gemini.")
-        }
-
-        val models = listOf(
-            "gemini-2.5-flash",
-            "gemini-flash-latest"
-        )
-
-        var err = "Erro desconhecido."
-
-        for (modelName in models) {
-            try {
-                val body = JSONObject()
-                    .put(
-                        "system_instruction",
-                        JSONObject().put(
-                            "parts",
-                            JSONArray().put(
-                                JSONObject().put("text", sys)
-                            )
-                        )
-                    )
-                    .put("contents", history)
-
-                val res = post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent",
-                    mapOf("x-goog-api-key" to key),
-                    body
-                )
-
-                if (res.first == 200) {
-                    val candidates =
-                        JSONObject(res.second)
-                            .optJSONArray("candidates")
-
-                    if (
-                        candidates == null ||
-                        candidates.length() == 0
-                    ) {
-                        err = "Gemini não devolveu resposta."
-                        continue
-                    }
-
-                    val parts = candidates
-                        .getJSONObject(0)
-                        .optJSONObject("content")
-                        ?.optJSONArray("parts")
-
-                    val answer = StringBuilder()
-
-                    if (parts != null) {
-                        for (i in 0 until parts.length()) {
-                            answer.append(
-                                parts.getJSONObject(i)
-                                    .optString("text", "")
-                            )
-                        }
-                    }
-
-                    val reply = answer
-                        .toString()
-                        .replace("*", "")
-                        .trim()
-
-                    if (reply.isNotEmpty()) {
-                        return Pair(reply, "")
-                    }
-
-                    err = "O Gemini respondeu com mensagem vazia."
-
-                } else {
-                    val detail = errMsg(res.second)
-
-                    err = when (res.first) {
-                        504 -> "Gemini: tempo limite excedido (504)."
-                        429 -> "Gemini: limite de solicitações atingido (429)."
-                        404 -> "Gemini: modelo não encontrado (404). $detail"
-                        else -> "Gemini HTTP ${res.first}: $detail"
-                    }
-
-                    if (res.first == 401 || res.first == 403) {
-                        return Pair(null, err)
-                    }
-                }
-
-            } catch (e: Exception) {
-                err =
-                    "Falha de conexão com Gemini: ${e.javaClass.simpleName}."
-            }
-        }
-
-        return Pair(null, err)
-    }
-
-    private fun callGroq(sys: String): Pair<String?, String> {
-        val key = groqKey()
-
-        if (key.isEmpty()) {
-            return Pair(null, "Sem chave da Groq.")
-        }
-
-        return try {
-            val msgs = JSONArray().put(
-                JSONObject()
-                    .put("role", "system")
-                    .put("content", sys)
-            )
-
-            for (i in 0 until history.length()) {
-                val h = history.getJSONObject(i)
-
-                val role =
-                    if (h.getString("role") == "model") {
-                        "assistant"
-                    } else {
-                        "user"
-                    }
-
-                val content = h
-                    .getJSONArray("parts")
-                    .getJSONObject(0)
-                    .getString("text")
-
-                msgs.put(
-                    JSONObject()
-                        .put("role", role)
-                        .put("content", content)
-                )
-            }
-
-            val model = groqModel()
-
-            val body = JSONObject()
-                .put("model", model)
-                .put("messages", msgs)
-
-            val res = post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                mapOf("Authorization" to "Bearer $key"),
-                body
-            )
-
-            if (res.first == 200) {
-                val t = JSONObject(res.second)
-                    .getJSONArray("choices")
-                    .getJSONObject(0)
-                    .getJSONObject("message")
-                    .getString("content")
-                    .replace("*", "")
-                    .trim()
-
-                if (t.isEmpty()) {
-                    Pair(null, "Resposta vazia da Groq.")
-                } else {
-                    Pair(t, "")
-                }
-
-            } else {
-                val detail = errMsg(res.second)
-
-                val message = when (res.first) {
-                    404 ->
-                        "Groq 404: modelo '$model' não encontrado ou sem acesso. Confira o ID no Console da Groq. $detail"
-                    401 ->
-                        "Groq 401: chave da API inválida. $detail"
-                    429 ->
-                        "Groq 429: limite de solicitações atingido. $detail"
-                    503 ->
-                        "Groq 503: serviço temporariamente indisponível. $detail"
-                    else ->
-                        "Groq HTTP ${res.first}: $detail"
-                }
-
-                Pair(null, message)
+            contentResolver.openOutputStream(
+                target,
+                "wt"
+            )?.bufferedWriter()?.use {
+                it.write(newText)
             }
 
         } catch (e: Exception) {
-            Pair(
-                null,
-                "Groq: falha de conexão (${e.javaClass.simpleName})."
-            )
+            // A memória não deve interromper a conversa.
         }
     }
 
-    private fun ask(text: String) {
-        busy = true
-        status.text = "Processando comando..."
+    override fun onPause() {
+        super.onPause()
+        active = false
+    }
 
-        addMessage("VOCÊ", text, true)
+    override fun onResume() {
+        super.onResume()
+        active = true
+    }
 
-        addTurn("user", text)
+    override fun onDestroy() {
+        super.onDestroy()
 
-        Thread {
-            val mem = readMemory()
+        recognizer?.destroy()
+        recognizer = null
 
-            val sys =
-                if (mem.isBlank()) {
-                    systemPrompt
-                } else {
-                    systemPrompt +
-                        "\n\nMemória de conversas passadas (use só se for relevante):\n" +
-                        mem
-                }
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
 
-            var res = callGemini(sys)
-
-            if (res.first == null && groqKey().isNotEmpty()) {
-                val geminiError = res.second
-                val g = callGroq(sys)
-
-                res =
-                    if (g.first != null) {
-                        g
-                    } else {
-                        Pair(null, "$geminiError | ${g.second}")
-                    }
-            }
-
-            val out: String
-
-            if (res.first != null) {
-                out = res.first!!
-                addTurn("model", out)
-            } else {
-                out = "Não consegui obter uma resposta. ${res.second}"
-            }
-
-            saveMemory(text, out)
-
-            runOnUiThread {
-                if (res.first != null) {
-                    addMessage("J.A.R.V.I.S.", out, false)
-                    status.text = "Resposta recebida."
-                } else {
-                    addMessage("SISTEMA", out, false)
-                    status.text = "Não foi possível completar o comando."
-                }
-
-                val speechResult = tts?.speak(
-                    out,
-                    TextToSpeech.QUEUE_FLUSH,
-                    null,
-                    "jarvis_reply"
-                )
-
-                if (
-                    speechResult == null ||
-                    speechResult == TextToSpeech.ERROR
-                ) {
-                    finishSpeaking()
-                }
-            }
-
-        }.start()
+        handler.removeCallbacksAndMessages(null)
     }
 }
