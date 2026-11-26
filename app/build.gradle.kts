@@ -1,3 +1,4 @@
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,6 +7,7 @@ plugins {
 android {
     namespace = "com.davi.jarvis"
     compileSdk = 34
+
     defaultConfig {
         applicationId = "com.davi.jarvis"
         minSdk = 26
@@ -13,9 +15,19 @@ android {
         versionCode = 1
         versionName = "0.1"
     }
+
+    sourceSets {
+        getByName("main") {
+            res.srcDirs("app/src/main/res")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 }
