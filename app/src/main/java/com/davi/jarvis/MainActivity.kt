@@ -1,3 +1,4 @@
+
 package com.davi.jarvis
 
 import android.Manifest
@@ -682,7 +683,6 @@ class MainActivity : Activity() {
             return Pair(null, "Sem chave do Gemini.")
         }
 
-        // Modelos testados em sequência.
         val models = listOf(
             "gemini-2.5-flash",
             "gemini-flash-latest"
@@ -761,16 +761,12 @@ class MainActivity : Activity() {
                         "Gemini $modelName retornou HTTP ${res.first}."
                     }
 
-                    // Erros de chave ou permissão não são resolvidos
-                    // tentando outro modelo.
                     if (
                         res.first == 401 ||
                         res.first == 403
                     ) {
                         return Pair(null, err)
                     }
-
-                    // Para outros erros, tenta o próximo modelo.
                 }
 
             } catch (e: Exception) {
@@ -819,7 +815,7 @@ class MainActivity : Activity() {
             }
 
             val body = JSONObject()
-                .put("model", "llama-3.3-70b-versatile")
+                .put("model", "llama-3.1-8b-instant")
                 .put("messages", msgs)
 
             val res = post(
