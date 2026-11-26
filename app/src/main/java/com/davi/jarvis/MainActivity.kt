@@ -71,11 +71,13 @@ class SphereView(context: Context) : View(context) {
         val ca = cos(angle)
         val sa = sin(angle)
         paint.color = Color.rgb(150, 220, 255)
+
         for (i in 0 until n) {
             val x = px[i] * ca + pz[i] * sa
             val z = -px[i] * sa + pz[i] * ca
             val depth = (z + 1f) / 2f
             paint.alpha = (80 + 175 * depth).toInt()
+
             c.drawCircle(
                 cx + x * radius,
                 cy + py[i] * radius,
@@ -83,15 +85,18 @@ class SphereView(context: Context) : View(context) {
                 paint
             )
         }
+
         postInvalidateOnAnimation()
     }
 }
 
 class MainActivity : Activity() {
+
     private lateinit var sphere: SphereView
     private lateinit var status: TextView
     private lateinit var geminiInput: EditText
     private lateinit var groqInput: EditText
+    private lateinit var groqModelInput: EditText
     private lateinit var msgInput: EditText
     private lateinit var settingsPanel: LinearLayout
 
@@ -102,6 +107,8 @@ class MainActivity : Activity() {
     private var busy = false
     private var listening = false
     private var active = false
+
+    private val defaultGroqModel = "llama-3.1-8b-instant"
 
     private val prefs by lazy {
         getSharedPreferences("jarvis", MODE_PRIVATE)
@@ -117,6 +124,10 @@ class MainActivity : Activity() {
     private fun groqKey(): String =
         prefs.getString("groq", "") ?: ""
 
+    private fun groqModel(): String =
+        prefs.getString("groq_model", defaultGroqModel)
+            ?: defaultGroqModel
+
     private fun hasKey(): Boolean =
         geminiKey().isNotEmpty() || groqKey().isNotEmpty()
 
@@ -126,6 +137,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             setSingleLine(true)
+
             if (secret) {
                 inputType = InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -148,6 +160,7 @@ class MainActivity : Activity() {
         }
 
         sphere = SphereView(this)
+
         root.addView(
             sphere,
             LinearLayout.LayoutParams(match, 0, 1f)
@@ -157,10 +170,11 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(150, 220, 255))
             textSize = 16f
             setPadding(32, 16, 32, 16)
+
             text = if (hasKey()) {
                 "Pronto!"
             } else {
-                "Toque em Configurações e cole a chave do Gemini"
+                "Toque em Configurações e configure suas chaves"
             }
         }
 
@@ -181,6 +195,13 @@ class MainActivity : Activity() {
             true
         )
 
+        groqModelInput = field(
+            "Modelo da Groq (ID exato do Console)",
+            false
+        )
+
+        groqModelInput.setText(groqModel())
+
         settingsPanel.addView(
             geminiInput,
             LinearLayout.LayoutParams(match, wrap)
@@ -191,8 +212,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(match, wrap)
         )
 
+        settingsPanel.addView(
+            groqModelInput,
+            LinearLayout.LayoutParams(match, wrap)
+        )
+
         val saveKeys = Button(this).apply {
-            text = "Salvar chaves"
+            text = "Salvar configurações"
             setOnClickListener { saveKeys() }
         }
 
@@ -244,6 +270,7 @@ class MainActivity : Activity() {
 
         val config = Button(this).apply {
             text = "Configurações"
+
             setOnClickListener {
                 settingsPanel.visibility =
                     if (settingsPanel.visibility == View.VISIBLE) {
@@ -251,6 +278,8 @@ class MainActivity : Activity() {
                     } else {
                         View.VISIBLE
                     }
+
+                groqModelInput.setText(groqModel())
             }
         }
 
@@ -298,18 +327,23 @@ class MainActivity : Activity() {
     private fun saveKeys() {
         val g = geminiInput.text.toString().trim()
         val q = groqInput.text.toString().trim()
+        val model = groqModelInput.text.toString().trim()
 
         val e = prefs.edit()
 
         if (g.isNotEmpty()) e.putString("key", g)
         if (q.isNotEmpty()) e.putString("groq", q)
 
+        if (model.isNotEmpty()) {
+            e.putString("groq_model", model)
+        }
+
         e.apply()
 
         geminiInput.setText("")
         groqInput.setText("")
 
-        status.text = "Chaves salvas!"
+        status.text = "Configurações salvas!"
         settingsPanel.visibility = View.GONE
 
         startListening()
@@ -406,6 +440,7 @@ class MainActivity : Activity() {
         runOnUiThread {
             sphere.talking = false
             busy = false
+
             handler.postDelayed(
                 { startListening() },
                 400
@@ -630,8 +665,8 @@ class MainActivity : Activity() {
         val con = URL(url).openConnection() as HttpURLConnection
 
         con.requestMethod = "POST"
-        con.connectTimeout = 15000
-        con.readTimeout = 40000
+        con.connectTimeout = 20000
+        con.readTimeout = 60000
 
         con.setRequestProperty(
             "Content-Type",
@@ -661,6 +696,8 @@ class MainActivity : Activity() {
             ?.bufferedReader()
             ?.use { it.readText() } ?: ""
 
+        con.disconnect()
+
         return Pair(code, txt)
     }
 
@@ -669,10 +706,10 @@ class MainActivity : Activity() {
             JSONObject(txt)
                 .getJSONObject("error")
                 .getString("message")
-                .take(120)
+                .take(250)
 
         } catch (e: Exception) {
-            ""
+            txt.take(250)
         }
     }
 
@@ -720,7 +757,7 @@ class MainActivity : Activity() {
                         candidates.length() == 0
                     ) {
                         err =
-                            "Gemini não devolveu resposta. Verifique o retorno da API."
+                            "Gemini não devolveu resposta."
                         continue
                     }
 
@@ -750,15 +787,16 @@ class MainActivity : Activity() {
                     }
 
                     err =
-                        "O Gemini respondeu, mas a mensagem veio vazia."
+                        "O Gemini respondeu com mensagem vazia."
 
                 } else {
                     val detail = errMsg(res.second)
 
-                    err = if (detail.isNotBlank()) {
-                        "Gemini $modelName (${res.first}): $detail"
-                    } else {
-                        "Gemini $modelName retornou HTTP ${res.first}."
+                    err = when (res.first) {
+                        504 -> "Gemini: tempo limite excedido (504)."
+                        429 -> "Gemini: limite de solicitações atingido (429)."
+                        404 -> "Gemini: modelo não encontrado (404). $detail"
+                        else -> "Gemini HTTP ${res.first}: $detail"
                     }
 
                     if (
@@ -771,7 +809,7 @@ class MainActivity : Activity() {
 
             } catch (e: Exception) {
                 err =
-                    "Falha de conexão com o Gemini (${e.javaClass.simpleName})."
+                    "Falha de conexão com Gemini: ${e.javaClass.simpleName}."
             }
         }
 
@@ -814,8 +852,10 @@ class MainActivity : Activity() {
                 )
             }
 
+            val model = groqModel()
+
             val body = JSONObject()
-                .put("model", "llama-3.1-8b-instant")
+                .put("model", model)
                 .put("messages", msgs)
 
             val res = post(
@@ -840,16 +880,32 @@ class MainActivity : Activity() {
                 }
 
             } else {
-                Pair(
-                    null,
-                    "Groq ${res.first}: " + errMsg(res.second)
-                )
+                val detail = errMsg(res.second)
+
+                val message = when (res.first) {
+                    404 ->
+                        "Groq 404: modelo '$model' não encontrado ou sem acesso. Confira o ID no Console da Groq. $detail"
+
+                    401 ->
+                        "Groq 401: chave da API inválida. $detail"
+
+                    429 ->
+                        "Groq 429: limite de solicitações atingido. $detail"
+
+                    503 ->
+                        "Groq 503: serviço temporariamente indisponível. $detail"
+
+                    else ->
+                        "Groq HTTP ${res.first}: $detail"
+                }
+
+                Pair(null, message)
             }
 
         } catch (e: Exception) {
             Pair(
                 null,
-                "Groq: falha de conexão (${e.javaClass.simpleName})"
+                "Groq: falha de conexão (${e.javaClass.simpleName})."
             )
         }
     }
@@ -878,6 +934,7 @@ class MainActivity : Activity() {
                 res.first == null &&
                 groqKey().isNotEmpty()
             ) {
+                val geminiError = res.second
                 val g = callGroq(sys)
 
                 res =
@@ -886,7 +943,7 @@ class MainActivity : Activity() {
                     } else {
                         Pair(
                             null,
-                            res.second + " | " + g.second
+                            "$geminiError | ${g.second}"
                         )
                     }
             }
