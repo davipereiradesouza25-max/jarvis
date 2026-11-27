@@ -893,7 +893,6 @@ class MainActivity : Activity() {
             contentResolver.openInputStream(target)
                 ?.bufferedReader()
                 ?.use { it.readText() }
-                ?.takeLast(2500)
                 ?: ""
 
         } catch (e: Exception) {
@@ -983,10 +982,6 @@ class MainActivity : Activity() {
                 .put("parts", JSONArray().put(part))
         )
 
-        while (history.length() > 10) {
-            history.remove(0)
-        }
-
         while (
             history.length() > 0 &&
             history.getJSONObject(0).getString("role") == "model"
@@ -1004,8 +999,8 @@ class MainActivity : Activity() {
 
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 20000
-            connection.readTimeout = 60000
+            connection.connectTimeout = 10000
+            connection.readTimeout = 25000
             connection.doOutput = true
 
             connection.setRequestProperty(
@@ -1061,10 +1056,8 @@ class MainActivity : Activity() {
             return Pair(null, "Chave do Gemini não configurada.")
         }
 
-        val models = listOf(
-            "gemini-2.5-flash",
-            "gemini-flash-latest"
-        )
+        // Usa apenas um modelo para evitar uma segunda tentativa demorada.
+        val models = listOf("gemini-2.5-flash")
 
         var lastError = "Nenhum modelo do Gemini respondeu."
 
@@ -1105,7 +1098,11 @@ class MainActivity : Activity() {
                         "generationConfig",
                         JSONObject()
                             .put("temperature", 0.7)
-                            .put("maxOutputTokens", 500)
+                            .put("maxOutputTokens", 256)
+                            .put(
+                                "thinkingConfig",
+                                JSONObject().put("thinkingBudget", 0)
+                            )
                     )
 
                 val result = post(
