@@ -1000,7 +1000,7 @@ class MainActivity : Activity() {
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
-            connection.readTimeout = 25000
+            readTimeout = 60000
             connection.doOutput = true
 
             connection.setRequestProperty(
