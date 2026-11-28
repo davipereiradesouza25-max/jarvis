@@ -1057,7 +1057,7 @@ class MainActivity : Activity() {
         }
 
         // Usa apenas um modelo para evitar uma segunda tentativa demorada.
-        val models = listOf("gemini-2.5-flash")
+        val models = listOf("gemini-3.8-flash")
 
         var lastError = "Nenhum modelo do Gemini respondeu."
 
