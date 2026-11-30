@@ -1104,7 +1104,7 @@ class MainActivity : Activity() {
                     )
 
                 val result = post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
                     mapOf("x-goog-api-key" to key),
                     body
                 )
