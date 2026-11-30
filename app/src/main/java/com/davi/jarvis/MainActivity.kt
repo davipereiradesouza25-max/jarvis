@@ -417,7 +417,6 @@ class MainActivity : Activity() {
             "Modelo da Groq (ID exato do Console)",
             false
         )
-
         groqModelInput.setText(groqModel())
 
         for (input in listOf(
@@ -957,7 +956,6 @@ class MainActivity : Activity() {
 
             val u1 = question.replace("\n", " ")
             val r1 = answer.replace("\n", " ")
-
             val line =
                 "\n\n## $stamp\nDavi: $u1\nJarvis: $r1\n"
 
@@ -1000,7 +998,7 @@ class MainActivity : Activity() {
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
-            connection.readTimeout = 25000
+            connection.readTimeout = 60000
             connection.doOutput = true
 
             connection.setRequestProperty(
@@ -1157,6 +1155,127 @@ class MainActivity : Activity() {
         return Pair(null, lastError)
     }
 
+    private fun streamGemini(
+        sys: String,
+        onChunk: (String) -> Unit
+    ): Pair<String?, String> {
+        val key = geminiKey()
+
+        if (key.isBlank()) {
+            return Pair(null, "Chave do Gemini não configurada.")
+        }
+
+        var connection: HttpURLConnection? = null
+        val answer = StringBuilder()
+
+        try {
+            val contents = JSONArray()
+
+            for (i in 0 until history.length()) {
+                val item = history.optJSONObject(i) ?: continue
+                val role = item.optString("role")
+
+                if (role != "user" && role != "model") continue
+
+                val parts = item.optJSONArray("parts") ?: continue
+
+                contents.put(
+                    JSONObject()
+                        .put("role", role)
+                        .put("parts", parts)
+                )
+            }
+
+            val body = JSONObject()
+                .put(
+                    "system_instruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", sys))
+                    )
+                )
+                .put("contents", contents)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.7)
+                        .put("maxOutputTokens", 256)
+                        .put(
+                            "thinkingConfig",
+                            JSONObject().put("thinkingBudget", 0)
+                        )
+                )
+
+            connection = URL(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
+            ).openConnection() as HttpURLConnection
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 25000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("x-goog-api-key", key)
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val code = connection.responseCode
+
+            if (code !in 200..299) {
+                val err = connection.errorStream
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                return Pair(null, "Gemini HTTP $code: ${errMsg(err)}")
+            }
+
+            connection.inputStream.bufferedReader().use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+
+                    val data = line.removePrefix("data:").trim()
+                    if (data.isEmpty()) continue
+
+                    val parts = JSONObject(data)
+                        .optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?: continue
+
+                    for (i in 0 until parts.length()) {
+                        answer.append(
+                            parts.optJSONObject(i)?.optString("text") ?: ""
+                        )
+                    }
+
+                    onChunk(answer.toString())
+                }
+            }
+
+            val text = answer.toString().trim()
+
+            return if (text.isNotBlank()) {
+                Pair(text, "")
+            } else {
+                Pair(null, "Gemini retornou uma resposta vazia.")
+            }
+
+        } catch (e: Exception) {
+            val partial = answer.toString().trim()
+
+            if (partial.isNotBlank()) return Pair(partial, "")
+
+            return Pair(
+                null,
+                "Gemini: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
+            )
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private fun callGroq(sys: String): Pair<String?, String> {
         val key = groqKey()
 
@@ -1293,8 +1412,25 @@ class MainActivity : Activity() {
                     "Não foi possível obter resposta."
                 )
 
+                var liveView: android.widget.TextView? = null
+
                 if (geminiKey().isNotBlank()) {
-                    result = callGemini(system)
+                    result = streamGemini(system) { partial ->
+                        runOnUiThread {
+                            if (liveView == null) {
+                                addMessage("J.A.R.V.I.S.", partial, false)
+                                liveView = (chatArea.getChildAt(chatArea.childCount - 1)
+                                    as android.widget.LinearLayout)
+                                    .getChildAt(1) as android.widget.TextView
+                            } else {
+                                liveView?.text = partial
+                            }
+
+                            chatScroll.post {
+                                chatScroll.fullScroll(View.FOCUS_DOWN)
+                            }
+                        }
+                    }
                 }
 
                 if (
@@ -1330,7 +1466,11 @@ class MainActivity : Activity() {
                     busy = false
 
                     if (result.first != null) {
-                        addMessage("J.A.R.V.I.S.", answer, false)
+                        if (liveView == null) {
+                            addMessage("J.A.R.V.I.S.", answer, false)
+                        } else {
+                            liveView?.text = answer
+                        }
                         status.text = "Resposta recebida."
                         speak(answer)
                     } else {
