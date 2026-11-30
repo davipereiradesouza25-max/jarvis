@@ -1055,7 +1055,7 @@ class MainActivity : Activity() {
         }
 
         // Usa apenas um modelo para evitar uma segunda tentativa demorada.
-        val models = listOf("gemini-3.8-flash")
+        val models = listOf("gemini-2.5-flash")
 
         var lastError = "Nenhum modelo do Gemini respondeu."
 
@@ -1104,7 +1104,7 @@ class MainActivity : Activity() {
                     )
 
                 val result = post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                     mapOf("x-goog-api-key" to key),
                     body
                 )
