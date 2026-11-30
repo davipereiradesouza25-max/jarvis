@@ -50,6 +50,7 @@ private val WHITE = Color.rgb(230, 242, 255)
 private val MUTED = Color.rgb(130, 155, 180)
 
 class SphereView(context: Context) : View(context) {
+
     private val n = 700
     private val px = FloatArray(n)
     private val py = FloatArray(n)
@@ -257,8 +258,6 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(8))
         }
 
-        // CABEÇALHO
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -282,12 +281,8 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, wrap, 1f)
         )
 
-        val online = label("● ONLINE", 11f, CYAN, true)
-        header.addView(online)
-
+        header.addView(label("● ONLINE", 11f, CYAN, true))
         root.addView(header)
-
-        // ESFERA HOLOGRÁFICA
 
         val spherePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -312,15 +307,12 @@ class MainActivity : Activity() {
 
         sphereCaption.gravity = Gravity.CENTER
         sphereCaption.setPadding(0, dp(4), 0, dp(8))
-
         spherePanel.addView(sphereCaption)
 
         root.addView(
             spherePanel,
             LinearLayout.LayoutParams(match, wrap)
         )
-
-        // STATUS
 
         status = label(
             if (hasKey()) "Sistema pronto para receber comandos."
@@ -331,27 +323,15 @@ class MainActivity : Activity() {
 
         status.gravity = Gravity.CENTER
         status.setPadding(dp(4), dp(12), dp(4), dp(8))
-
         root.addView(status)
 
-        // CONVERSA
-
-        val chatTitle = label(
-            "CONVERSA",
-            11f,
-            CYAN,
-            true
-        )
-
+        val chatTitle = label("CONVERSA", 11f, CYAN, true)
         chatTitle.setPadding(dp(4), dp(4), 0, dp(8))
         root.addView(chatTitle)
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = false
-            background = rounded(
-                Color.rgb(8, 17, 32),
-                16
-            )
+            background = rounded(Color.rgb(8, 17, 32), 16)
             clipToPadding = false
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
@@ -385,8 +365,6 @@ class MainActivity : Activity() {
             }
         )
 
-        // PAINEL DE CONFIGURAÇÕES
-
         settingsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -394,36 +372,16 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
 
-        val settingsTitle = label(
-            "CONFIGURAÇÕES DO SISTEMA",
-            14f,
-            CYAN,
-            true
+        settingsPanel.addView(
+            label("CONFIGURAÇÕES DO SISTEMA", 14f, CYAN, true)
         )
 
-        settingsPanel.addView(settingsTitle)
-
-        geminiInput = field(
-            "Chave do Gemini (vazio = manter)",
-            true
-        )
-
-        groqInput = field(
-            "Chave da Groq (vazio = manter)",
-            true
-        )
-
-        groqModelInput = field(
-            "Modelo da Groq (ID exato do Console)",
-            false
-        )
+        geminiInput = field("Chave do Gemini (vazio = manter)", true)
+        groqInput = field("Chave da Groq (vazio = manter)", true)
+        groqModelInput = field("Modelo da Groq (ID exato do Console)", false)
         groqModelInput.setText(groqModel())
 
-        for (input in listOf(
-            geminiInput,
-            groqInput,
-            groqModelInput
-        )) {
+        for (input in listOf(geminiInput, groqInput, groqModelInput)) {
             settingsPanel.addView(
                 input,
                 LinearLayout.LayoutParams(match, wrap).apply {
@@ -433,10 +391,7 @@ class MainActivity : Activity() {
         }
 
         val saveKeys = styledButton("SALVAR CONFIGURAÇÕES")
-
-        saveKeys.setOnClickListener {
-            saveKeys()
-        }
+        saveKeys.setOnClickListener { saveKeys() }
 
         settingsPanel.addView(
             saveKeys,
@@ -450,9 +405,7 @@ class MainActivity : Activity() {
             Color.rgb(100, 190, 220)
         )
 
-        pick.setOnClickListener {
-            pickVault()
-        }
+        pick.setOnClickListener { pickVault() }
 
         settingsPanel.addView(
             pick,
@@ -467,8 +420,6 @@ class MainActivity : Activity() {
                 bottomMargin = dp(10)
             }
         )
-
-        // CAMPO DE MENSAGEM
 
         val inputPanel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -495,10 +446,7 @@ class MainActivity : Activity() {
         )
 
         micButton = styledButton("MIC")
-
-        micButton.setOnClickListener {
-            manualListen()
-        }
+        micButton.setOnClickListener { manualListen() }
 
         inputPanel.addView(
             micButton,
@@ -508,10 +456,7 @@ class MainActivity : Activity() {
         )
 
         val send = styledButton("ENVIAR")
-
-        send.setOnClickListener {
-            sendTyped()
-        }
+        send.setOnClickListener { sendTyped() }
 
         inputPanel.addView(
             send,
@@ -524,8 +469,6 @@ class MainActivity : Activity() {
             inputPanel,
             LinearLayout.LayoutParams(match, wrap)
         )
-
-        // BOTÃO DE CONFIGURAÇÕES
 
         val config = styledButton(
             "⚙  CONFIGURAÇÕES",
@@ -561,7 +504,6 @@ class MainActivity : Activity() {
 
         footer.gravity = Gravity.CENTER
         footer.setPadding(0, dp(10), 0, dp(4))
-
         root.addView(footer)
 
         setContentView(root)
@@ -575,8 +517,7 @@ class MainActivity : Activity() {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(
-                if (user) Color.rgb(18, 65, 95)
-                else PANEL,
+                if (user) Color.rgb(18, 65, 95) else PANEL,
                 14
             )
             setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -591,7 +532,8 @@ class MainActivity : Activity() {
 
         val content = label(message, 13f, WHITE)
         content.setPadding(0, dp(4), 0, 0)
-        content.maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+        content.maxWidth =
+            (resources.displayMetrics.widthPixels * 0.78f).toInt()
 
         bubble.addView(name)
         bubble.addView(content)
@@ -602,12 +544,7 @@ class MainActivity : Activity() {
         )
 
         params.bottomMargin = dp(8)
-
-        params.gravity = if (user) {
-            Gravity.END
-        } else {
-            Gravity.START
-        }
+        params.gravity = if (user) Gravity.END else Gravity.START
 
         chatArea.addView(bubble, params)
 
@@ -624,7 +561,9 @@ class MainActivity : Activity() {
                 tts?.setOnUtteranceProgressListener(
                     object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {
-                            sphere.talking = true
+                            runOnUiThread {
+                                sphere.talking = true
+                            }
                         }
 
                         override fun onDone(id: String?) {
@@ -709,7 +648,6 @@ class MainActivity : Activity() {
 
     private fun sendTyped() {
         val text = msgInput.text.toString().trim()
-
         if (text.isEmpty()) return
 
         msgInput.setText("")
@@ -757,9 +695,7 @@ class MainActivity : Activity() {
                     }
 
                     override fun onBeginningOfSpeech() {}
-
                     override fun onRmsChanged(rmsdB: Float) {}
-
                     override fun onBufferReceived(buffer: ByteArray?) {}
 
                     override fun onEndOfSpeech() {
@@ -770,7 +706,8 @@ class MainActivity : Activity() {
                     override fun onError(error: Int) {
                         listening = false
                         micButton.text = "MIC"
-                        status.text = "Não consegui entender. Tente novamente."
+                        status.text =
+                            "Não consegui entender. Tente novamente."
                     }
 
                     override fun onResults(results: Bundle?) {
@@ -789,11 +726,7 @@ class MainActivity : Activity() {
                     }
 
                     override fun onPartialResults(partialResults: Bundle?) {}
-
-                    override fun onEvent(
-                        eventType: Int,
-                        params: Bundle?
-                    ) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
                 }
             )
 
@@ -804,12 +737,7 @@ class MainActivity : Activity() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    "pt-BR"
-                )
-
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
                     false
@@ -842,8 +770,7 @@ class MainActivity : Activity() {
             status.text = "Pronto para receber comandos."
         }
     }
-
-    private fun memUri(): Uri? {
+        private fun memUri(): Uri? {
         val saved = prefs.getString("vault_uri", null)
             ?: return null
 
@@ -874,14 +801,11 @@ class MainActivity : Activity() {
 
             cursor?.use {
                 while (it.moveToNext()) {
-                    val name = it.getString(1)
-
-                    if (name == "Jarvis-Memoria.md") {
-                        fileUri =
-                            DocumentsContract.buildDocumentUriUsingTree(
-                                tree,
-                                it.getString(0)
-                            )
+                    if (it.getString(1) == "Jarvis-Memoria.md") {
+                        fileUri = DocumentsContract.buildDocumentUriUsingTree(
+                            tree,
+                            it.getString(0)
+                        )
                         break
                     }
                 }
@@ -891,8 +815,7 @@ class MainActivity : Activity() {
 
             contentResolver.openInputStream(target)
                 ?.bufferedReader()
-                ?.use { it.readText() }
-                ?: ""
+                ?.use { it.readText() } ?: ""
 
         } catch (e: Exception) {
             ""
@@ -924,11 +847,10 @@ class MainActivity : Activity() {
             cursor?.use {
                 while (it.moveToNext()) {
                     if (it.getString(1) == "Jarvis-Memoria.md") {
-                        target =
-                            DocumentsContract.buildDocumentUriUsingTree(
-                                tree,
-                                it.getString(0)
-                            )
+                        target = DocumentsContract.buildDocumentUriUsingTree(
+                            tree,
+                            it.getString(0)
+                        )
                         break
                     }
                 }
@@ -956,20 +878,18 @@ class MainActivity : Activity() {
 
             val u1 = question.replace("\n", " ")
             val r1 = answer.replace("\n", " ")
-            val line =
-                "\n\n## $stamp\nDavi: $u1\nJarvis: $r1\n"
 
-            contentResolver
-                .openOutputStream(u, "wt")
-                ?.use {
-                    it.write((old + line).toByteArray())
-                }
+            val line = "\n\n## $stamp\nDavi: $u1\nJarvis: $r1\n"
+
+            contentResolver.openOutputStream(u, "wt")?.use {
+                it.write((old + line).toByteArray())
+            }
 
         } catch (e: Exception) {
         }
     }
 
-    // ---------- INTELIGÊNCIA ARTIFICIAL ----------
+    // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(role: String, text: String) {
         val part = JSONObject().put("text", text)
@@ -987,13 +907,13 @@ class MainActivity : Activity() {
             history.remove(0)
         }
     }
-        private fun post(
+
+    private fun post(
         urlText: String,
         headers: Map<String, String>,
         body: JSONObject
     ): Pair<Int, String> {
-        val connection = URL(urlText)
-            .openConnection() as HttpURLConnection
+        val connection = URL(urlText).openConnection() as HttpURLConnection
 
         try {
             connection.requestMethod = "POST"
@@ -1047,114 +967,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun callGemini(sys: String): Pair<String?, String> {
-        val key = geminiKey()
-
-        if (key.isBlank()) {
-            return Pair(null, "Chave do Gemini não configurada.")
-        }
-
-        // Usa apenas um modelo para evitar uma segunda tentativa demorada.
-        val models = listOf("gemini-2.5-flash")
-
-        var lastError = "Nenhum modelo do Gemini respondeu."
-
-        for (model in models) {
-            try {
-                val contents = JSONArray()
-
-                for (i in 0 until history.length()) {
-                    val item = history.optJSONObject(i) ?: continue
-                    val role = item.optString("role")
-
-                    if (role != "user" && role != "model") {
-                        continue
-                    }
-
-                    val parts = item.optJSONArray("parts")
-                        ?: continue
-
-                    contents.put(
-                        JSONObject()
-                            .put("role", role)
-                            .put("parts", parts)
-                    )
-                }
-
-                val body = JSONObject()
-                    .put(
-                        "system_instruction",
-                        JSONObject().put(
-                            "parts",
-                            JSONArray().put(
-                                JSONObject().put("text", sys)
-                            )
-                        )
-                    )
-                    .put("contents", contents)
-                    .put(
-                        "generationConfig",
-                        JSONObject()
-                            .put("temperature", 0.7)
-                            .put("maxOutputTokens", 256)
-                            .put(
-                                "thinkingConfig",
-                                JSONObject().put("thinkingBudget", 0)
-                            )
-                    )
-
-                val result = post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                    mapOf("x-goog-api-key" to key),
-                    body
-                )
-
-                val code = result.first
-                val response = result.second
-
-                if (code !in 200..299) {
-                    lastError =
-                        "Gemini HTTP $code: ${errMsg(response)}"
-                    continue
-                }
-
-                val json = JSONObject(response)
-
-                val candidates = json.optJSONArray("candidates")
-                    ?: continue
-
-                val content = candidates
-                    .optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?: continue
-
-                val parts = content.optJSONArray("parts")
-                    ?: continue
-
-                val answer = StringBuilder()
-
-                for (i in 0 until parts.length()) {
-                    val part = parts.optJSONObject(i) ?: continue
-                    answer.append(part.optString("text"))
-                }
-
-                val text = answer.toString().trim()
-
-                if (text.isNotBlank()) {
-                    return Pair(text, "")
-                }
-
-                lastError = "Gemini retornou uma resposta vazia."
-
-            } catch (e: Exception) {
-                lastError =
-                    "Gemini: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
-            }
-        }
-
-        return Pair(null, lastError)
-    }
-
     private fun streamGemini(
         sys: String,
         onChunk: (String) -> Unit
@@ -1191,7 +1003,9 @@ class MainActivity : Activity() {
                     "system_instruction",
                     JSONObject().put(
                         "parts",
-                        JSONArray().put(JSONObject().put("text", sys))
+                        JSONArray().put(
+                            JSONObject().put("text", sys)
+                        )
                     )
                 )
                 .put("contents", contents)
@@ -1214,7 +1028,12 @@ class MainActivity : Activity() {
             connection.connectTimeout = 10000
             connection.readTimeout = 25000
             connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
             connection.setRequestProperty("x-goog-api-key", key)
 
             connection.outputStream.use {
@@ -1226,12 +1045,17 @@ class MainActivity : Activity() {
             if (code !in 200..299) {
                 val err = connection.errorStream
                     ?.bufferedReader()?.use { it.readText() } ?: ""
-                return Pair(null, "Gemini HTTP $code: ${errMsg(err)}")
+
+                return Pair(
+                    null,
+                    "Gemini HTTP $code: ${errMsg(err)}"
+                )
             }
 
             connection.inputStream.bufferedReader().use { reader ->
                 while (true) {
                     val line = reader.readLine() ?: break
+
                     if (!line.startsWith("data:")) continue
 
                     val data = line.removePrefix("data:").trim()
@@ -1265,12 +1089,15 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             val partial = answer.toString().trim()
 
-            if (partial.isNotBlank()) return Pair(partial, "")
+            if (partial.isNotBlank()) {
+                return Pair(partial, "")
+            }
 
             return Pair(
                 null,
                 "Gemini: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
             )
+
         } finally {
             connection?.disconnect()
         }
@@ -1296,13 +1123,9 @@ class MainActivity : Activity() {
                 val item = history.optJSONObject(i) ?: continue
                 val role = item.optString("role")
 
-                if (role != "user" && role != "model") {
-                    continue
-                }
+                if (role != "user" && role != "model") continue
 
-                val parts = item.optJSONArray("parts")
-                    ?: continue
-
+                val parts = item.optJSONArray("parts") ?: continue
                 val content = StringBuilder()
 
                 for (j in 0 until parts.length()) {
@@ -1346,7 +1169,6 @@ class MainActivity : Activity() {
             }
 
             val json = JSONObject(response)
-
             val choices = json.optJSONArray("choices")
                 ?: return Pair(null, "Groq não retornou opções.")
 
@@ -1369,6 +1191,8 @@ class MainActivity : Activity() {
             )
         }
     }
+
+    // ---------- PROCESSAMENTO DAS MENSAGENS ----------
 
     private fun ask(text: String) {
         if (busy) {
@@ -1412,16 +1236,25 @@ class MainActivity : Activity() {
                     "Não foi possível obter resposta."
                 )
 
-                var liveView: android.widget.TextView? = null
+                var liveView: TextView? = null
 
+                // Primeira tentativa: Gemini.
                 if (geminiKey().isNotBlank()) {
                     result = streamGemini(system) { partial ->
                         runOnUiThread {
                             if (liveView == null) {
-                                addMessage("J.A.R.V.I.S.", partial, false)
-                                liveView = (chatArea.getChildAt(chatArea.childCount - 1)
-                                    as android.widget.LinearLayout)
-                                    .getChildAt(1) as android.widget.TextView
+                                addMessage(
+                                    "J.A.R.V.I.S.",
+                                    partial,
+                                    false
+                                )
+
+                                val bubble = chatArea.getChildAt(
+                                    chatArea.childCount - 1
+                                ) as? LinearLayout
+
+                                liveView = bubble?.getChildAt(1) as? TextView
+
                             } else {
                                 liveView?.text = partial
                             }
@@ -1433,6 +1266,7 @@ class MainActivity : Activity() {
                     }
                 }
 
+                // Segunda tentativa: Groq, se Gemini falhar.
                 if (
                     result.first == null &&
                     groqKey().isNotBlank()
@@ -1467,15 +1301,22 @@ class MainActivity : Activity() {
 
                     if (result.first != null) {
                         if (liveView == null) {
-                            addMessage("J.A.R.V.I.S.", answer, false)
+                            addMessage(
+                                "J.A.R.V.I.S.",
+                                answer,
+                                false
+                            )
                         } else {
                             liveView?.text = answer
                         }
+
                         status.text = "Resposta recebida."
                         speak(answer)
+
                     } else {
                         addMessage("SISTEMA", answer, false)
-                        status.text = "Não foi possível completar o comando."
+                        status.text =
+                            "Não foi possível completar o comando."
                     }
                 }
 
