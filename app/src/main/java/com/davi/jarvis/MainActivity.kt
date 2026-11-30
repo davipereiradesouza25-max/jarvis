@@ -1000,9 +1000,7 @@ class MainActivity : Activity() {
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
-            connection.readTimeout = 180000
-            connection.connectTimeout = 15000
-connection.useCaches = false
+            connection.readTimeout = 25000
             connection.doOutput = true
 
             connection.setRequestProperty(
@@ -1059,7 +1057,7 @@ connection.useCaches = false
         }
 
         // Usa apenas um modelo para evitar uma segunda tentativa demorada.
-        val models = listOf("gemini-3.8-flash")
+        val models = listOf("gemini-2.5-flash")
 
         var lastError = "Nenhum modelo do Gemini respondeu."
 
