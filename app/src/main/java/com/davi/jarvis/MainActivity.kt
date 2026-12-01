@@ -1,5 +1,6 @@
 package com.davi.jarvis
-
+import com.davi.jarvis.cerebro.JarvisBrain
+import android.widget.Toast
 import android.Manifest
 import android.app.Activity
 import android.content.Context
