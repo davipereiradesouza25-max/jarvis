@@ -110,7 +110,7 @@ class SphereView(context: Context) : View(context) {
 }
 
 class MainActivity : Activity() {
-
+private val jarvisBrain = JarvisBrain()
     private lateinit var sphere: SphereView
     private lateinit var status: TextView
     private lateinit var geminiInput: EditText
