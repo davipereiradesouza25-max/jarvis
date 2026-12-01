@@ -146,6 +146,54 @@ private val jarvisBrain = JarvisBrain()
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+private fun abrirChrome() {
+    try {
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://www.google.com")
+        )
+
+        intent.setPackage("com.android.chrome")
+        startActivity(intent)
+
+    } catch (e: Exception) {
+        try {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.google.com")
+            )
+            startActivity(intent)
+        } catch (erro: Exception) {
+            Toast.makeText(
+                this,
+                "Não foi possível abrir o navegador.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+}
+
+private fun pesquisarGoogle(consulta: String) {
+    try {
+        val url = "https://www.google.com/search?q=" +
+            Uri.encode(consulta)
+
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(url)
+        )
+
+        startActivity(intent)
+
+    } catch (e: Exception) {
+        Toast.makeText(
+            this,
+            "Não foi possível fazer a pesquisa.",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
     private fun geminiKey(): String =
         prefs.getString("key", "") ?: ""
 
