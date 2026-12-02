@@ -1075,7 +1075,7 @@ private fun pesquisarGoogle(consulta: String) {
 
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
-            connection.readTimeout = 25000
+            connection.readTimeout = 18000
             connection.doOutput = true
 
             connection.setRequestProperty(
