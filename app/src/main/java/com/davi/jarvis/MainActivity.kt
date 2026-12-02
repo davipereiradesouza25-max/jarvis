@@ -132,7 +132,7 @@ private val jarvisBrain = JarvisBrain()
     private var listening = false
     private var active = false
 
-    private val defaultGroqModel = "llama-3.1-8b-instant"
+    private val defaultGroqModel = "openai/gpt-oss-120b"
 
     private val prefs by lazy {
         getSharedPreferences("jarvis", MODE_PRIVATE)
@@ -1247,6 +1247,68 @@ private fun pesquisarGoogle(consulta: String) {
         if (busy) {
             status.text = "Aguarde, estou respondendo."
             return
+        }
+
+        // O cérebro interpreta o comando antes de chamar as IAs.
+        val comando = jarvisBrain.interpretar(text)
+
+        when (comando.tipo) {
+
+            JarvisBrain.TipoAcao.ABRIR_CHROME -> {
+                addMessage("VOCÊ", text, true)
+                abrirChrome()
+                addMessage(
+                    "J.A.R.V.I.S.",
+                    "Abrindo o navegador.",
+                    false
+                )
+                status.text = "Comando executado."
+                return
+            }
+
+            JarvisBrain.TipoAcao.PESQUISAR_GOOGLE -> {
+                addMessage("VOCÊ", text, true)
+                pesquisarGoogle(comando.conteudo)
+                addMessage(
+                    "J.A.R.V.I.S.",
+                    "Pesquisando: ${comando.conteudo}",
+                    false
+                )
+                status.text = "Pesquisa iniciada."
+                return
+            }
+
+            JarvisBrain.TipoAcao.ABRIR_LINK -> {
+                addMessage("VOCÊ", text, true)
+
+                try {
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse(comando.conteudo)
+                    )
+                    startActivity(intent)
+
+                    addMessage(
+                        "J.A.R.V.I.S.",
+                        "Abrindo o link.",
+                        false
+                    )
+                    status.text = "Link aberto."
+                } catch (e: Exception) {
+                    addMessage(
+                        "J.A.R.V.I.S.",
+                        "Não consegui abrir esse link.",
+                        false
+                    )
+                    status.text = "Falha ao abrir o link."
+                }
+
+                return
+            }
+
+            JarvisBrain.TipoAcao.CONVERSAR -> {
+                // Continua para Gemini ou Groq.
+            }
         }
 
         if (!hasKey()) {
