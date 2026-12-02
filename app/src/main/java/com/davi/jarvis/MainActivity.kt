@@ -496,7 +496,21 @@ private fun pesquisarGoogle(consulta: String) {
 
         micButton = styledButton("MIC")
         micButton.setOnClickListener { manualListen() }
+val photoButton = styledButton("FOTO")
 
+photoButton.setOnClickListener {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+    intent.type = "image/*"
+    intent.addCategory(Intent.CATEGORY_OPENABLE)
+    startActivityForResult(intent, 1001)
+}
+
+inputPanel.addView(
+    photoButton,
+    LinearLayout.LayoutParams(wrap, dp(44)).apply {
+        marginStart = dp(4)
+    }
+)
         inputPanel.addView(
             micButton,
             LinearLayout.LayoutParams(wrap, dp(44)).apply {
@@ -672,7 +686,19 @@ private fun pesquisarGoogle(consulta: String) {
         data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+if (requestCode == 1001 && resultCode == RESULT_OK) {
+    val uri = data?.data
 
+    if (uri != null) {
+        Toast.makeText(
+            this,
+            "Foto selecionada com sucesso!",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    return
+}
         if (requestCode == 42 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
 
