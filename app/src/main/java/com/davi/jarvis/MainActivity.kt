@@ -1122,7 +1122,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
             ).openConnection() as HttpURLConnection
 
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10000
+            connection.connectTimeout = 150000
             connection.readTimeout = 18000
             connection.doOutput = true
 
@@ -1379,7 +1379,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
 
         Thread {
             try {
-                val memory = readMemory()
+                val memory = readMemory().takeLast(3000)
 
                 val system = if (memory.isBlank()) {
                     systemPrompt
