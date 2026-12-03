@@ -1014,7 +1014,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
 
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10000
+            connection.connectTimeout = 150000
             connection.readTimeout = 180000
             connection.doOutput = true
 
