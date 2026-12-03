@@ -1004,21 +1004,6 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
         history.remove(0)
     }
     }
-        val part = JSONObject().put("text", text)
-
-        history.put(
-            JSONObject()
-                .put("role", role)
-                .put("parts", JSONArray().put(part))
-        )
-
-        while (
-            history.length() > 0 &&
-            history.getJSONObject(0).getString("role") == "model"
-        ) {
-            history.remove(0)
-        }
-    }
 
     private fun post(
         urlText: String,
