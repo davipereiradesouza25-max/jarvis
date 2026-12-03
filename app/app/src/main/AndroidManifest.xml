@@ -28,11 +28,17 @@
             android:name=".MainActivity"
             android:exported="true">
 
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+</intent-filter>
 
-        </activity>
-    </application>
+</activity>
+
+<service
+    android:name=".VoiceCallService"
+    android:exported="false"
+    android:foregroundServiceType="microphone" />
+
+</application>
 </manifest>
