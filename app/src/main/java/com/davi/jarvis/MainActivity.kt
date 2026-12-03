@@ -1,4 +1,3 @@
-
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -27,6 +26,8 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.text.InputType
+import android.text.method.LinkMovementMethod
+import android.text.util.Linkify
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -640,6 +641,11 @@ class MainActivity : Activity() {
         )
 
         val content = label(message, 13f, WHITE)
+        content.autoLinkMask = Linkify.WEB_URLS
+        content.linksClickable = true
+        content.movementMethod = LinkMovementMethod.getInstance()
+        content.setLinkTextColor(CYAN)
+
         content.setPadding(0, dp(4), 0, 0)
         content.maxWidth =
             (resources.displayMetrics.widthPixels * 0.78f).toInt()
@@ -847,8 +853,7 @@ class MainActivity : Activity() {
             status.text = "Não foi possível iniciar a ligação."
         }
     }
-
-    private fun stopCallMode() {
+        private fun stopCallMode() {
         callMode = false
 
         stopService(
@@ -1239,6 +1244,7 @@ class MainActivity : Activity() {
 
     private fun streamGemini(
         sys: String,
+        usarPesquisaGoogle: Boolean = false,
         onChunk: (String) -> Unit
     ): Pair<String?, String> {
         val key = geminiKey()
@@ -1249,6 +1255,7 @@ class MainActivity : Activity() {
 
         var connection: HttpURLConnection? = null
         val answer = StringBuilder()
+        val fontes = linkedMapOf<String, String>()
 
         try {
             val contents = JSONArray()
@@ -1283,12 +1290,27 @@ class MainActivity : Activity() {
                     "generationConfig",
                     JSONObject()
                         .put("temperature", 0.7)
-                        .put("maxOutputTokens", 256)
+                        .put(
+                            "maxOutputTokens",
+                            if (usarPesquisaGoogle) 600 else 256
+                        )
                         .put(
                             "thinkingConfig",
                             JSONObject().put("thinkingBudget", 0)
                         )
                 )
+
+            if (usarPesquisaGoogle) {
+                body.put(
+                    "tools",
+                    JSONArray().put(
+                        JSONObject().put(
+                            "google_search",
+                            JSONObject()
+                        )
+                    )
+                )
+            }
 
             connection = URL(
                 "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
@@ -1296,7 +1318,7 @@ class MainActivity : Activity() {
 
             connection.requestMethod = "POST"
             connection.connectTimeout = 150000
-            connection.readTimeout = 18000
+            connection.readTimeout = 30000
             connection.doOutput = true
 
             connection.setRequestProperty(
@@ -1331,10 +1353,34 @@ class MainActivity : Activity() {
                     val data = line.removePrefix("data:").trim()
                     if (data.isEmpty()) continue
 
-                    val parts = JSONObject(data)
+                    val candidate = JSONObject(data)
                         .optJSONArray("candidates")
                         ?.optJSONObject(0)
-                        ?.optJSONObject("content")
+                        ?: continue
+
+                    val chunks = candidate
+                        .optJSONObject("groundingMetadata")
+                        ?.optJSONArray("groundingChunks")
+
+                    if (chunks != null) {
+                        for (i in 0 until chunks.length()) {
+                            val web = chunks.optJSONObject(i)
+                                ?.optJSONObject("web") ?: continue
+
+                            val uri = web.optString("uri")
+                            val title = web.optString("title")
+
+                            if (
+                                uri.startsWith("https://") ||
+                                uri.startsWith("http://")
+                            ) {
+                                fontes[uri] = title.ifBlank { "Fonte" }
+                            }
+                        }
+                    }
+
+                    val parts = candidate
+                        .optJSONObject("content")
                         ?.optJSONArray("parts")
                         ?: continue
 
@@ -1348,13 +1394,27 @@ class MainActivity : Activity() {
                 }
             }
 
-            val text = answer.toString().trim()
+            val texto = answer.toString().trim()
 
-            return if (text.isNotBlank()) {
-                Pair(text, "")
-            } else {
-                Pair(null, "Gemini retornou uma resposta vazia.")
+            if (texto.isBlank()) {
+                return Pair(null, "Gemini retornou uma resposta vazia.")
             }
+
+            val respostaFinal = buildString {
+                append(texto)
+
+                if (usarPesquisaGoogle && fontes.isNotEmpty()) {
+                    append("\n\nFontes consultadas:\n")
+
+                    fontes.entries.take(5).forEachIndexed { index, fonte ->
+                        append(
+                            "${index + 1}. ${fonte.value}: ${fonte.key}\n"
+                        )
+                    }
+                }
+            }
+
+            return Pair(respostaFinal, "")
 
         } catch (e: Exception) {
             val partial = answer.toString().trim()
@@ -1462,6 +1522,135 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- PESQUISA COM GOOGLE ----------
+
+    private fun pesquisarComGoogle(
+        consulta: String,
+        mensagemOriginal: String
+    ) {
+        if (busy) {
+            status.text = "Aguarde, estou respondendo."
+            resumeCallListening()
+            return
+        }
+
+        if (geminiKey().isBlank()) {
+            addMessage(
+                "J.A.R.V.I.S.",
+                "A pesquisa inteligente precisa de uma chave do Gemini configurada.",
+                false
+            )
+            resumeCallListening()
+            return
+        }
+
+        busy = true
+        status.text = "Pesquisando na internet..."
+
+        addMessage("VOCÊ", mensagemOriginal, true)
+        addTurn("user", "Pesquise na internet: $consulta")
+
+        Thread {
+            try {
+                val memoria = readMemory().takeLast(3000)
+
+                val instrucao = systemPrompt +
+                    "\nPesquise usando o Google Search. " +
+                    "Analise os resultados, responda em português do Brasil, " +
+                    "resuma as informações e não invente fontes. " +
+                    "Quando houver fontes disponíveis, apresente seus links." +
+                    if (memoria.isNotBlank()) {
+                        "\n\nMemória relevante:\n$memoria"
+                    } else {
+                        ""
+                    }
+
+                var liveView: TextView? = null
+
+                val resultado = streamGemini(
+                    instrucao,
+                    true
+                ) { parcial ->
+                    runOnUiThread {
+                        if (liveView == null) {
+                            addMessage(
+                                "J.A.R.V.I.S.",
+                                parcial,
+                                false
+                            )
+
+                            val bubble = chatArea.getChildAt(
+                                chatArea.childCount - 1
+                            ) as? LinearLayout
+
+                            liveView = bubble?.getChildAt(1) as? TextView
+                        } else {
+                            liveView?.text = parcial
+                        }
+
+                        chatScroll.post {
+                            chatScroll.fullScroll(View.FOCUS_DOWN)
+                        }
+                    }
+                }
+
+                val resposta = resultado.first
+
+                if (resposta != null) {
+                    addTurn("model", resposta)
+                    saveMemory(mensagemOriginal, resposta)
+                }
+
+                runOnUiThread {
+                    busy = false
+
+                    if (resposta != null) {
+                        if (liveView == null) {
+                            addMessage(
+                                "J.A.R.V.I.S.",
+                                resposta,
+                                false
+                            )
+                        } else {
+                            liveView?.text = resposta
+                        }
+
+                        status.text = "Pesquisa concluída."
+
+                        speak(
+                            resposta.substringBefore(
+                                "\n\nFontes consultadas:"
+                            )
+                        )
+                    } else {
+                        addMessage(
+                            "SISTEMA",
+                            "Não consegui pesquisar: ${resultado.second}",
+                            false
+                        )
+
+                        status.text = "Falha na pesquisa."
+                        resumeCallListening()
+                    }
+                }
+
+            } catch (e: Exception) {
+                runOnUiThread {
+                    busy = false
+                    status.text = "Erro na pesquisa."
+
+                    addMessage(
+                        "SISTEMA",
+                        "Erro: ${e.message ?: e.javaClass.simpleName}",
+                        false
+                    )
+
+                    resumeCallListening()
+                }
+            }
+        }.start()
+    }
+
     // ---------- PROCESSAMENTO DAS MENSAGENS ----------
 
     private fun ask(text: String) {
@@ -1490,15 +1679,7 @@ class MainActivity : Activity() {
             }
 
             JarvisBrain.TipoAcao.PESQUISAR_GOOGLE -> {
-                addMessage("VOCÊ", text, true)
-                pesquisarGoogle(comando.conteudo)
-                addMessage(
-                    "J.A.R.V.I.S.",
-                    "Pesquisando: ${comando.conteudo}",
-                    false
-                )
-                status.text = "Pesquisa iniciada."
-                resumeCallListening()
+                pesquisarComGoogle(comando.conteudo, text)
                 return
             }
 
