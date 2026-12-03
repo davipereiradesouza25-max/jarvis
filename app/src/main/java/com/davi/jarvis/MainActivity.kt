@@ -1,4 +1,6 @@
+
 package com.davi.jarvis
+
 import com.davi.jarvis.cerebro.JarvisBrain
 import android.widget.Toast
 import android.Manifest
@@ -113,7 +115,9 @@ class SphereView(context: Context) : View(context) {
 }
 
 class MainActivity : Activity() {
-private val jarvisBrain = JarvisBrain()
+
+    private val jarvisBrain = JarvisBrain()
+
     private lateinit var sphere: SphereView
     private lateinit var status: TextView
     private lateinit var geminiInput: EditText
@@ -122,27 +126,28 @@ private val jarvisBrain = JarvisBrain()
     private lateinit var msgInput: EditText
     private lateinit var callButton: Button
 
-private var callMode = false
-private var callReceiverRegistered = false
+    private var callMode = false
+    private var callReceiverRegistered = false
 
-private val callReceiver = object : BroadcastReceiver() {
-    override fun onReceive(
-        context: Context?,
-        intent: Intent?
-    ) {
-        if (intent?.action != VoiceCallService.ACTION_SPEECH_RESULT) {
-            return
-        }
+    private val callReceiver = object : BroadcastReceiver() {
+        override fun onReceive(
+            context: Context?,
+            intent: Intent?
+        ) {
+            if (intent?.action != VoiceCallService.ACTION_SPEECH_RESULT) {
+                return
+            }
 
-        val phrase = intent.getStringExtra(
-            VoiceCallService.EXTRA_TEXT
-        )?.trim()
+            val phrase = intent.getStringExtra(
+                VoiceCallService.EXTRA_TEXT
+            )?.trim()
 
-        if (callMode && !phrase.isNullOrBlank()) {
-            ask(phrase)
+            if (callMode && !phrase.isNullOrBlank()) {
+                ask(phrase)
+            }
         }
     }
-}
+
     private lateinit var settingsPanel: LinearLayout
     private lateinit var chatArea: LinearLayout
     private lateinit var chatScroll: ScrollView
@@ -172,53 +177,53 @@ private val callReceiver = object : BroadcastReceiver() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-private fun abrirChrome() {
-    try {
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://www.google.com")
-        )
-
-        intent.setPackage("com.android.chrome")
-        startActivity(intent)
-
-    } catch (e: Exception) {
+    private fun abrirChrome() {
         try {
             val intent = Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://www.google.com")
             )
+
+            intent.setPackage("com.android.chrome")
             startActivity(intent)
-        } catch (erro: Exception) {
+
+        } catch (e: Exception) {
+            try {
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com")
+                )
+                startActivity(intent)
+            } catch (erro: Exception) {
+                Toast.makeText(
+                    this,
+                    "Não foi possível abrir o navegador.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    private fun pesquisarGoogle(consulta: String) {
+        try {
+            val url = "https://www.google.com/search?q=" +
+                Uri.encode(consulta)
+
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse(url)
+            )
+
+            startActivity(intent)
+
+        } catch (e: Exception) {
             Toast.makeText(
                 this,
-                "Não foi possível abrir o navegador.",
+                "Não foi possível fazer a pesquisa.",
                 Toast.LENGTH_SHORT
             ).show()
         }
     }
-}
-
-private fun pesquisarGoogle(consulta: String) {
-    try {
-        val url = "https://www.google.com/search?q=" +
-            Uri.encode(consulta)
-
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse(url)
-        )
-
-        startActivity(intent)
-
-    } catch (e: Exception) {
-        Toast.makeText(
-            this,
-            "Não foi possível fazer a pesquisa.",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-}
 
     private fun geminiKey(): String =
         prefs.getString("key", "") ?: ""
@@ -310,6 +315,7 @@ private fun pesquisarGoogle(consulta: String) {
         )
 
         buildInterface()
+        registerCallReceiver()
         initializeVoice()
 
         if (
@@ -522,21 +528,23 @@ private fun pesquisarGoogle(consulta: String) {
 
         micButton = styledButton("MIC")
         micButton.setOnClickListener { manualListen() }
-val photoButton = styledButton("FOTO")
 
-photoButton.setOnClickListener {
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-    intent.type = "image/*"
-    intent.addCategory(Intent.CATEGORY_OPENABLE)
-    startActivityForResult(intent, 1001)
-}
+        val photoButton = styledButton("FOTO")
 
-inputPanel.addView(
-    photoButton,
-    LinearLayout.LayoutParams(wrap, dp(44)).apply {
-        marginStart = dp(4)
-    }
-)
+        photoButton.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            intent.type = "image/*"
+            intent.addCategory(Intent.CATEGORY_OPENABLE)
+            startActivityForResult(intent, 1001)
+        }
+
+        inputPanel.addView(
+            photoButton,
+            LinearLayout.LayoutParams(wrap, dp(44)).apply {
+                marginStart = dp(4)
+            }
+        )
+
         inputPanel.addView(
             micButton,
             LinearLayout.LayoutParams(wrap, dp(44)).apply {
@@ -557,6 +565,18 @@ inputPanel.addView(
         root.addView(
             inputPanel,
             LinearLayout.LayoutParams(match, wrap)
+        )
+
+        callButton = styledButton("INICIAR LIGAÇÃO")
+        callButton.setOnClickListener {
+            toggleCallMode()
+        }
+
+        root.addView(
+            callButton,
+            LinearLayout.LayoutParams(match, wrap).apply {
+                topMargin = dp(6)
+            }
         )
 
         val config = styledButton(
@@ -712,19 +732,21 @@ inputPanel.addView(
         data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
-if (requestCode == 1001 && resultCode == RESULT_OK) {
-    val uri = data?.data
 
-    if (uri != null) {
-        Toast.makeText(
-            this,
-            "Foto selecionada com sucesso!",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
+        if (requestCode == 1001 && resultCode == RESULT_OK) {
+            val uri = data?.data
 
-    return
-}
+            if (uri != null) {
+                Toast.makeText(
+                    this,
+                    "Foto selecionada com sucesso!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+
+            return
+        }
+
         if (requestCode == 42 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
 
@@ -743,6 +765,129 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
 
             } catch (e: Exception) {
                 status.text = "Não foi possível conectar a pasta."
+            }
+        }
+    }
+
+    private fun registerCallReceiver() {
+        if (callReceiverRegistered) return
+
+        val filter = IntentFilter(
+            VoiceCallService.ACTION_SPEECH_RESULT
+        )
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(
+                callReceiver,
+                filter,
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            registerReceiver(
+                callReceiver,
+                filter
+            )
+        }
+
+        callReceiverRegistered = true
+    }
+
+    private fun toggleCallMode() {
+        if (callMode) {
+            stopCallMode()
+        } else {
+            startCallMode()
+        }
+    }
+
+    private fun startCallMode() {
+        if (
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                200
+            )
+            return
+        }
+
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                201
+            )
+            return
+        }
+
+        try {
+            callMode = true
+            callButton.text = "ENCERRAR LIGAÇÃO"
+
+            val serviceIntent = Intent(
+                this,
+                VoiceCallService::class.java
+            ).setAction(VoiceCallService.ACTION_START)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+
+            status.text = "Ligação ativa. Estou ouvindo..."
+
+        } catch (error: Exception) {
+            callMode = false
+            callButton.text = "INICIAR LIGAÇÃO"
+            status.text = "Não foi possível iniciar a ligação."
+        }
+    }
+
+    private fun stopCallMode() {
+        callMode = false
+
+        stopService(
+            Intent(this, VoiceCallService::class.java)
+        )
+
+        callButton.text = "INICIAR LIGAÇÃO"
+        status.text = "Ligação encerrada."
+    }
+
+    private fun resumeCallListening() {
+        if (!callMode) return
+
+        val intent = Intent(
+            VoiceCallService.ACTION_RESUME
+        ).setPackage(packageName)
+
+        sendBroadcast(intent)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
+        if (requestCode == 200 || requestCode == 201) {
+            if (
+                grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                startCallMode()
+            } else {
+                status.text = "A permissão é necessária para a ligação."
             }
         }
     }
@@ -869,9 +1014,11 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
         runOnUiThread {
             sphere.talking = false
             status.text = "Pronto para receber comandos."
+            resumeCallListening()
         }
     }
-        private fun memUri(): Uri? {
+
+    private fun memUri(): Uri? {
         val saved = prefs.getString("vault_uri", null)
             ?: return null
 
@@ -993,42 +1140,42 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
     // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(role: String, text: String) {
-    val safeText = text.take(2500)
-    val part = JSONObject().put("text", safeText)
+        val safeText = text.take(2500)
+        val part = JSONObject().put("text", safeText)
 
-    history.put(
-        JSONObject()
-            .put("role", role)
-            .put("parts", JSONArray().put(part))
-    )
+        history.put(
+            JSONObject()
+                .put("role", role)
+                .put("parts", JSONArray().put(part))
+        )
 
-    // Mantém no máximo 12 mensagens recentes.
-    while (history.length() > 12) {
-        history.remove(0)
-    }
-
-    // Evita que o histórico inteiro fique muito grande.
-    var totalChars = 0
-
-    for (i in history.length() - 1 downTo 0) {
-        val item = history.optJSONObject(i) ?: continue
-        val parts = item.optJSONArray("parts") ?: continue
-        val partText = parts.optJSONObject(0)?.optString("text") ?: ""
-
-        totalChars += partText.length
-
-        if (totalChars > 9000) {
-            history.remove(i)
+        // Mantém no máximo 12 mensagens recentes.
+        while (history.length() > 12) {
+            history.remove(0)
         }
-    }
 
-    // O histórico deve começar com uma mensagem do usuário.
-    while (
-        history.length() > 0 &&
-        history.optJSONObject(0)?.optString("role") == "model"
-    ) {
-        history.remove(0)
-    }
+        // Evita que o histórico inteiro fique muito grande.
+        var totalChars = 0
+
+        for (i in history.length() - 1 downTo 0) {
+            val item = history.optJSONObject(i) ?: continue
+            val parts = item.optJSONArray("parts") ?: continue
+            val partText = parts.optJSONObject(0)?.optString("text") ?: ""
+
+            totalChars += partText.length
+
+            if (totalChars > 9000) {
+                history.remove(i)
+            }
+        }
+
+        // O histórico deve começar com uma mensagem do usuário.
+        while (
+            history.length() > 0 &&
+            history.optJSONObject(0)?.optString("role") == "model"
+        ) {
+            history.remove(0)
+        }
     }
 
     private fun post(
@@ -1320,6 +1467,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
     private fun ask(text: String) {
         if (busy) {
             status.text = "Aguarde, estou respondendo."
+            resumeCallListening()
             return
         }
 
@@ -1337,6 +1485,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
                     false
                 )
                 status.text = "Comando executado."
+                resumeCallListening()
                 return
             }
 
@@ -1349,6 +1498,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
                     false
                 )
                 status.text = "Pesquisa iniciada."
+                resumeCallListening()
                 return
             }
 
@@ -1377,6 +1527,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
                     status.text = "Falha ao abrir o link."
                 }
 
+                resumeCallListening()
                 return
             }
 
@@ -1394,6 +1545,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
                 false
             )
 
+            resumeCallListening()
             return
         }
 
@@ -1502,6 +1654,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
                         addMessage("SISTEMA", answer, false)
                         status.text =
                             "Não foi possível completar o comando."
+                        resumeCallListening()
                     }
                 }
 
@@ -1515,6 +1668,7 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
                         "Ocorreu um erro: ${e.message ?: e.javaClass.simpleName}",
                         false
                     )
+                    resumeCallListening()
                 }
             }
         }.start()
@@ -1531,6 +1685,14 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
     }
 
     override fun onDestroy() {
+        if (callReceiverRegistered) {
+            unregisterReceiver(callReceiver)
+            callReceiverRegistered = false
+        }
+
+        callMode = false
+        stopService(Intent(this, VoiceCallService::class.java))
+
         super.onDestroy()
 
         recognizer?.destroy()
