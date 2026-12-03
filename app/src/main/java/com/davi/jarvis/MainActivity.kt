@@ -967,6 +967,43 @@ if (requestCode == 1001 && resultCode == RESULT_OK) {
     // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(role: String, text: String) {
+    val safeText = text.take(2500)
+    val part = JSONObject().put("text", safeText)
+
+    history.put(
+        JSONObject()
+            .put("role", role)
+            .put("parts", JSONArray().put(part))
+    )
+
+    // Mantém no máximo 12 mensagens recentes.
+    while (history.length() > 12) {
+        history.remove(0)
+    }
+
+    // Evita que o histórico inteiro fique muito grande.
+    var totalChars = 0
+
+    for (i in history.length() - 1 downTo 0) {
+        val item = history.optJSONObject(i) ?: continue
+        val parts = item.optJSONArray("parts") ?: continue
+        val partText = parts.optJSONObject(0)?.optString("text") ?: ""
+
+        totalChars += partText.length
+
+        if (totalChars > 9000) {
+            history.remove(i)
+        }
+    }
+
+    // O histórico deve começar com uma mensagem do usuário.
+    while (
+        history.length() > 0 &&
+        history.optJSONObject(0)?.optString("role") == "model"
+    ) {
+        history.remove(0)
+    }
+    }
         val part = JSONObject().put("text", text)
 
         history.put(
