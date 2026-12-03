@@ -4,6 +4,9 @@ import android.widget.Toast
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Build
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -117,6 +120,29 @@ private val jarvisBrain = JarvisBrain()
     private lateinit var groqInput: EditText
     private lateinit var groqModelInput: EditText
     private lateinit var msgInput: EditText
+    private lateinit var callButton: Button
+
+private var callMode = false
+private var callReceiverRegistered = false
+
+private val callReceiver = object : BroadcastReceiver() {
+    override fun onReceive(
+        context: Context?,
+        intent: Intent?
+    ) {
+        if (intent?.action != VoiceCallService.ACTION_SPEECH_RESULT) {
+            return
+        }
+
+        val phrase = intent.getStringExtra(
+            VoiceCallService.EXTRA_TEXT
+        )?.trim()
+
+        if (callMode && !phrase.isNullOrBlank()) {
+            ask(phrase)
+        }
+    }
+}
     private lateinit var settingsPanel: LinearLayout
     private lateinit var chatArea: LinearLayout
     private lateinit var chatScroll: ScrollView
