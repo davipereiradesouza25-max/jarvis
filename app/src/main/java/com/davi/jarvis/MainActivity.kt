@@ -145,7 +145,6 @@ class MainActivity : Activity() {
     private var listening = false
     private var active = false
 
-    // Controle para cancelar uma resposta quando Davi interromper a Molly.
     @Volatile
     private var activeRequestId = 0
 
@@ -153,6 +152,11 @@ class MainActivity : Activity() {
     private var activeConnection: HttpURLConnection? = null
 
     private val requestLock = Any()
+
+    private var utteranceCounter = 0
+
+    @Volatile
+    private var activeUtteranceId: String? = null
 
     private val defaultGroqModel = "openai/gpt-oss-120b"
 
@@ -190,46 +194,30 @@ class MainActivity : Activity() {
         "Quando utilizar a pesquisa e receber fontes, use essas fontes " +
         "para fundamentar a resposta."
 
+    /*
+     * O receptor recebe somente frases reconhecidas.
+     * Durante a fala da Molly, o VoiceCallService pausa o microfone.
+     */
     private val callReceiver = object : BroadcastReceiver() {
+
         override fun onReceive(
             context: Context?,
             intent: Intent?
         ) {
-            when (intent?.action) {
 
-                VoiceCallService.ACTION_SPEECH_STARTED -> {
-                    // O usuário começou a falar enquanto a Molly falava.
-                    // Interrompe imediatamente o áudio.
-                    tts?.stop()
-                    sphere.talking = false
+            if (
+                intent?.action !=
+                VoiceCallService.ACTION_SPEECH_RESULT
+            ) {
+                return
+            }
 
-                    // Se a IA ainda estava preparando uma resposta,
-                    // cancela essa resposta para não perder a nova frase.
-                    if (busy) {
-                        cancelCurrentRequest()
-                    }
+            val phrase = intent.getStringExtra(
+                VoiceCallService.EXTRA_TEXT
+            )?.trim()
 
-                    if (callMode) {
-                        status.text = "Estou ouvindo você..."
-                    }
-                }
-
-                VoiceCallService.ACTION_SPEECH_RESULT -> {
-                    val phrase = intent.getStringExtra(
-                        VoiceCallService.EXTRA_TEXT
-                    )?.trim()
-
-                    if (callMode && !phrase.isNullOrBlank()) {
-
-                        // Também permite interromper uma resposta que
-                        // ainda estava sendo processada, mas sem áudio.
-                        if (busy) {
-                            cancelCurrentRequest()
-                        }
-
-                        ask(phrase)
-                    }
-                }
+            if (callMode && !phrase.isNullOrBlank()) {
+                ask(phrase)
             }
         }
     }
@@ -237,8 +225,28 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+    /*
+     * CONEXÃO DO SISTEMA DE SENTIMENTOS
+     *
+     * Os dois arquivos novos são chamados aqui.
+     *
+     * MollyEmotion identifica o sentimento.
+     * MollyFeelings transforma essa identificação
+     * em orientações para a inteligência artificial.
+     */
+    private fun emotionalSystemPrompt(message: String): String {
+
+        val emotionalInstruction =
+            MollyFeelings.instructionFor(message)
+
+        return systemPrompt +
+            "\n\n" +
+            emotionalInstruction
+    }
+
     private fun abrirChrome() {
         try {
+
             val intent = Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://www.google.com")
@@ -248,13 +256,18 @@ class MainActivity : Activity() {
             startActivity(intent)
 
         } catch (e: Exception) {
+
             try {
+
                 val intent = Intent(
                     Intent.ACTION_VIEW,
                     Uri.parse("https://www.google.com")
                 )
+
                 startActivity(intent)
+
             } catch (erro: Exception) {
+
                 Toast.makeText(
                     this,
                     "Não foi possível abrir o navegador.",
@@ -266,6 +279,7 @@ class MainActivity : Activity() {
 
     private fun pesquisarGoogle(consulta: String) {
         try {
+
             val url = "https://www.google.com/search?q=" +
                 Uri.encode(consulta)
 
@@ -277,6 +291,7 @@ class MainActivity : Activity() {
             startActivity(intent)
 
         } catch (e: Exception) {
+
             Toast.makeText(
                 this,
                 "Não foi possível fazer a pesquisa.",
@@ -303,7 +318,9 @@ class MainActivity : Activity() {
         radius: Int = 18,
         stroke: Int = 0
     ): GradientDrawable {
+
         return GradientDrawable().apply {
+
             setColor(color)
             cornerRadius = dp(radius).toFloat()
 
@@ -319,7 +336,9 @@ class MainActivity : Activity() {
         color: Int = WHITE,
         bold: Boolean = false
     ): TextView {
+
         return TextView(this).apply {
+
             text = value
             textSize = size
             setTextColor(color)
@@ -334,14 +353,22 @@ class MainActivity : Activity() {
         value: String,
         color: Int = CYAN
     ): Button {
+
         return Button(this).apply {
+
             text = value
             textSize = 13f
             setTextColor(BG)
             isAllCaps = false
             background = rounded(color, 14)
             minHeight = dp(46)
-            setPadding(dp(12), 0, dp(12), 0)
+
+            setPadding(
+                dp(12),
+                0,
+                dp(12),
+                0
+            )
         }
     }
 
@@ -349,14 +376,27 @@ class MainActivity : Activity() {
         hintText: String,
         secret: Boolean
     ): EditText {
+
         return EditText(this).apply {
+
             hint = hintText
             setHintTextColor(MUTED)
             setTextColor(WHITE)
             textSize = 14f
             setSingleLine(true)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(PANEL, 12, Color.rgb(35, 65, 90))
+
+            setPadding(
+                dp(14),
+                dp(10),
+                dp(14),
+                dp(10)
+            )
+
+            background = rounded(
+                PANEL,
+                12,
+                Color.rgb(35, 65, 90)
+            )
 
             if (secret) {
                 inputType = InputType.TYPE_CLASS_TEXT or
@@ -370,6 +410,7 @@ class MainActivity : Activity() {
 
         window.statusBarColor = BG
         window.navigationBarColor = BG
+
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
@@ -382,6 +423,7 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+
             requestPermissions(
                 arrayOf(Manifest.permission.RECORD_AUDIO),
                 1
@@ -390,70 +432,140 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
+
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
         val root = LinearLayout(this).apply {
+
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+
+            setPadding(
+                dp(16),
+                dp(10),
+                dp(16),
+                dp(10)
+            )
         }
 
         // CABEÇALHO MOLLY
         val header = LinearLayout(this).apply {
+
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(14))
+
+            setPadding(
+                dp(4),
+                dp(8),
+                dp(4),
+                dp(14)
+            )
         }
 
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        titleColumn.addView(label("Molly", 27f, CYAN, true))
-        titleColumn.addView(label("ASSISTENTE PESSOAL INTELIGENTE", 9f, MUTED, true))
+        titleColumn.addView(
+            label("Molly", 27f, CYAN, true)
+        )
 
-        header.addView(titleColumn, LinearLayout.LayoutParams(0, wrap, 1f))
+        titleColumn.addView(
+            label(
+                "ASSISTENTE PESSOAL INTELIGENTE",
+                9f,
+                MUTED,
+                true
+            )
+        )
 
-        val online = label("● ONLINE", 10f, CYAN, true).apply {
+        header.addView(
+            titleColumn,
+            LinearLayout.LayoutParams(0, wrap, 1f)
+        )
+
+        val online = label(
+            "● ONLINE",
+            10f,
+            CYAN,
+            true
+        ).apply {
+
             background = rounded(
                 Color.rgb(10, 43, 61),
                 20,
                 Color.rgb(35, 130, 165)
             )
-            setPadding(dp(11), dp(7), dp(11), dp(7))
+
+            setPadding(
+                dp(11),
+                dp(7),
+                dp(11),
+                dp(7)
+            )
         }
+
         header.addView(online)
         root.addView(header)
 
         // PAINEL HOLOGRÁFICO CENTRAL
         val spherePanel = LinearLayout(this).apply {
+
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+
             background = rounded(
                 Color.rgb(7, 20, 38),
                 26,
                 Color.rgb(24, 103, 139)
             )
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+
+            setPadding(
+                dp(12),
+                dp(12),
+                dp(12),
+                dp(12)
+            )
         }
 
-        val coreLabel = label("NÚCLEO DE INTELIGÊNCIA", 10f, CYAN, true).apply {
+        val coreLabel = label(
+            "NÚCLEO DE INTELIGÊNCIA",
+            10f,
+            CYAN,
+            true
+        ).apply {
+
             gravity = Gravity.CENTER
             letterSpacing = 0.12f
         }
+
         spherePanel.addView(coreLabel)
 
         sphere = SphereView(this)
+
         spherePanel.addView(
             sphere,
             LinearLayout.LayoutParams(match, dp(188))
         )
 
-        val coreStatus = label("MOLLY • SISTEMA ATIVO", 9f, MUTED, true).apply {
+        val coreStatus = label(
+            "MOLLY • SISTEMA ATIVO",
+            9f,
+            MUTED,
+            true
+        ).apply {
+
             gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(4))
+
+            setPadding(
+                0,
+                dp(2),
+                0,
+                dp(4)
+            )
         }
+
         spherePanel.addView(coreStatus)
 
         root.addView(
@@ -472,33 +584,61 @@ class MainActivity : Activity() {
             12f,
             MUTED
         ).apply {
+
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(10))
+
+            setPadding(
+                dp(4),
+                dp(4),
+                dp(4),
+                dp(10)
+            )
         }
+
         root.addView(status)
 
         val chatHeader = LinearLayout(this).apply {
+
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), dp(2), dp(3), dp(8))
+
+            setPadding(
+                dp(3),
+                dp(2),
+                dp(3),
+                dp(8)
+            )
         }
 
         chatHeader.addView(
             label("CONVERSA", 10f, CYAN, true),
             LinearLayout.LayoutParams(0, wrap, 1f)
         )
-        chatHeader.addView(label("AO VIVO", 9f, MUTED, true))
+
+        chatHeader.addView(
+            label("AO VIVO", 9f, MUTED, true)
+        )
+
         root.addView(chatHeader)
 
         chatScroll = ScrollView(this).apply {
+
             isFillViewport = false
+
             background = rounded(
                 Color.rgb(7, 15, 29),
                 20,
                 Color.rgb(22, 53, 78)
             )
+
             clipToPadding = false
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+
+            setPadding(
+                dp(10),
+                dp(10),
+                dp(10),
+                dp(10)
+            )
         }
 
         chatArea = LinearLayout(this).apply {
@@ -510,8 +650,16 @@ class MainActivity : Activity() {
             13f,
             WHITE
         ).apply {
+
             setLineSpacing(dp(3).toFloat(), 1f)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+
+            setPadding(
+                dp(14),
+                dp(12),
+                dp(14),
+                dp(12)
+            )
+
             background = rounded(
                 Color.rgb(13, 31, 51),
                 16,
@@ -525,6 +673,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(8)
             }
         )
+
         chatScroll.addView(chatArea)
 
         root.addView(
@@ -536,26 +685,56 @@ class MainActivity : Activity() {
 
         // CONFIGURAÇÕES: GEMINI, GROQ E OBSIDIAN
         settingsPanel = LinearLayout(this).apply {
+
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+
             background = rounded(
                 Color.rgb(10, 25, 43),
                 20,
                 Color.rgb(40, 145, 180)
             )
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+
+            setPadding(
+                dp(12),
+                dp(12),
+                dp(12),
+                dp(12)
+            )
         }
 
         settingsPanel.addView(
-            label("CONFIGURAÇÕES DA MOLLY", 13f, CYAN, true)
+            label(
+                "CONFIGURAÇÕES DA MOLLY",
+                13f,
+                CYAN,
+                true
+            )
         )
 
-        geminiInput = field("Chave do Gemini (vazio = manter)", true)
-        groqInput = field("Chave da Groq (vazio = manter)", true)
-        groqModelInput = field("Modelo da Groq (ID exato do Console)", false)
+        geminiInput = field(
+            "Chave do Gemini (vazio = manter)",
+            true
+        )
+
+        groqInput = field(
+            "Chave da Groq (vazio = manter)",
+            true
+        )
+
+        groqModelInput = field(
+            "Modelo da Groq (ID exato do Console)",
+            false
+        )
+
         groqModelInput.setText(groqModel())
 
-        for (input in listOf(geminiInput, groqInput, groqModelInput)) {
+        for (input in listOf(
+            geminiInput,
+            groqInput,
+            groqModelInput
+        )) {
+
             settingsPanel.addView(
                 input,
                 LinearLayout.LayoutParams(match, wrap).apply {
@@ -564,8 +743,13 @@ class MainActivity : Activity() {
             )
         }
 
-        val saveKeys = styledButton("SALVAR CONFIGURAÇÕES")
-        saveKeys.setOnClickListener { saveKeys() }
+        val saveKeys = styledButton(
+            "SALVAR CONFIGURAÇÕES"
+        )
+
+        saveKeys.setOnClickListener {
+            saveKeys()
+        }
 
         settingsPanel.addView(
             saveKeys,
@@ -578,7 +762,10 @@ class MainActivity : Activity() {
             "CONECTAR PASTA DO OBSIDIAN",
             Color.rgb(75, 170, 205)
         )
-        pick.setOnClickListener { pickVault() }
+
+        pick.setOnClickListener {
+            pickVault()
+        }
 
         settingsPanel.addView(
             pick,
@@ -596,25 +783,42 @@ class MainActivity : Activity() {
 
         // CAMPO DE MENSAGEM E AÇÕES
         val inputPanel = LinearLayout(this).apply {
+
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+
             background = rounded(
                 Color.rgb(11, 27, 46),
                 20,
                 Color.rgb(35, 115, 150)
             )
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+
+            setPadding(
+                dp(7),
+                dp(5),
+                dp(7),
+                dp(5)
+            )
         }
 
         msgInput = EditText(this).apply {
+
             hint = "Converse com a Molly..."
             setHintTextColor(MUTED)
             setTextColor(WHITE)
             textSize = 14f
             maxLines = 3
+
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            setPadding(dp(10), dp(8), dp(8), dp(8))
+
+            setPadding(
+                dp(10),
+                dp(8),
+                dp(8),
+                dp(8)
+            )
+
             background = null
         }
 
@@ -625,10 +829,14 @@ class MainActivity : Activity() {
 
         val photoButton = styledButton("＋")
         photoButton.contentDescription = "Selecionar foto"
+
         photoButton.setOnClickListener {
+
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+
             intent.type = "image/*"
             intent.addCategory(Intent.CATEGORY_OPENABLE)
+
             startActivityForResult(intent, 1001)
         }
 
@@ -640,7 +848,10 @@ class MainActivity : Activity() {
         )
 
         micButton = styledButton("MIC")
-        micButton.setOnClickListener { manualListen() }
+
+        micButton.setOnClickListener {
+            manualListen()
+        }
 
         inputPanel.addView(
             micButton,
@@ -651,7 +862,10 @@ class MainActivity : Activity() {
 
         val send = styledButton("➤")
         send.contentDescription = "Enviar mensagem"
-        send.setOnClickListener { sendTyped() }
+
+        send.setOnClickListener {
+            sendTyped()
+        }
 
         inputPanel.addView(
             send,
@@ -669,8 +883,12 @@ class MainActivity : Activity() {
             "INICIAR MODO DE VOZ",
             Color.rgb(25, 90, 120)
         )
+
         callButton.setTextColor(WHITE)
-        callButton.setOnClickListener { toggleCallMode() }
+
+        callButton.setOnClickListener {
+            toggleCallMode()
+        }
 
         root.addView(
             callButton,
@@ -683,8 +901,11 @@ class MainActivity : Activity() {
             "⚙  CONFIGURAÇÕES",
             Color.rgb(25, 43, 63)
         )
+
         config.setTextColor(WHITE)
+
         config.setOnClickListener {
+
             settingsPanel.visibility =
                 if (settingsPanel.visibility == View.VISIBLE) {
                     View.GONE
@@ -708,9 +929,17 @@ class MainActivity : Activity() {
             MUTED,
             true
         ).apply {
+
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(2))
+
+            setPadding(
+                0,
+                dp(8),
+                0,
+                dp(2)
+            )
         }
+
         root.addView(footer)
 
         setContentView(root)
@@ -721,13 +950,22 @@ class MainActivity : Activity() {
         message: String,
         user: Boolean
     ) {
+
         val bubble = LinearLayout(this).apply {
+
             orientation = LinearLayout.VERTICAL
+
             background = rounded(
                 if (user) Color.rgb(18, 65, 95) else PANEL,
                 14
             )
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+
+            setPadding(
+                dp(12),
+                dp(9),
+                dp(12),
+                dp(9)
+            )
         }
 
         val name = label(
@@ -738,11 +976,19 @@ class MainActivity : Activity() {
         )
 
         val content = label(message, 13f, WHITE)
+
         content.autoLinkMask = Linkify.WEB_URLS
         content.linksClickable = true
         content.movementMethod = LinkMovementMethod.getInstance()
         content.setLinkTextColor(CYAN)
-        content.setPadding(0, dp(4), 0, 0)
+
+        content.setPadding(
+            0,
+            dp(4),
+            0,
+            0
+        )
+
         content.maxWidth =
             (resources.displayMetrics.widthPixels * 0.78f).toInt()
 
@@ -765,56 +1011,56 @@ class MainActivity : Activity() {
     }
 
     private fun initializeVoice() {
+
         tts = TextToSpeech(this) { result ->
+
             if (result == TextToSpeech.SUCCESS) {
+
                 tts?.language = Locale("pt", "BR")
 
                 tts?.setOnUtteranceProgressListener(
+
                     object : UtteranceProgressListener() {
 
                         override fun onStart(id: String?) {
+
                             runOnUiThread {
-                                sphere.talking = true
 
-                                // Avisa o serviço que a Molly começou a falar.
-                                if (callMode) {
-                                    val event = Intent(
-                                        VoiceCallService.ACTION_TTS_STARTED
-                                    ).setPackage(packageName)
-
-                                    sendBroadcast(event)
+                                if (id == activeUtteranceId) {
+                                    sphere.talking = true
                                 }
                             }
                         }
 
                         override fun onDone(id: String?) {
-                            finishSpeaking()
+                            finishSpeaking(id)
                         }
 
                         override fun onStop(
                             id: String?,
                             interrupted: Boolean
                         ) {
-                            runOnUiThread {
-                                sphere.talking = false
-
-                                if (callMode) {
-                                    status.text = "Estou ouvindo você..."
-                                }
-                            }
+                            finishSpeaking(id)
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(id: String?) {
-                            finishSpeaking()
+                            finishSpeaking(id)
                         }
                     }
                 )
+
+            } else {
+
+                runOnUiThread {
+                    status.text = "Não foi possível iniciar a voz."
+                }
             }
         }
     }
 
     private fun saveKeys() {
+
         val g = geminiInput.text.toString().trim()
         val q = groqInput.text.toString().trim()
         val model = groqModelInput.text.toString().trim()
@@ -840,6 +1086,7 @@ class MainActivity : Activity() {
     }
 
     private fun pickVault() {
+
         val i = Intent(
             Intent.ACTION_OPEN_DOCUMENT_TREE
         ).addFlags(
@@ -856,12 +1103,19 @@ class MainActivity : Activity() {
         resultCode: Int,
         data: Intent?
     ) {
-        super.onActivityResult(requestCode, resultCode, data)
+
+        super.onActivityResult(
+            requestCode,
+            resultCode,
+            data
+        )
 
         if (requestCode == 1001 && resultCode == RESULT_OK) {
+
             val uri = data?.data
 
             if (uri != null) {
+
                 Toast.makeText(
                     this,
                     "Foto selecionada com sucesso!",
@@ -873,9 +1127,11 @@ class MainActivity : Activity() {
         }
 
         if (requestCode == 42 && resultCode == RESULT_OK) {
+
             val uri = data?.data ?: return
 
             try {
+
                 contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -889,34 +1145,42 @@ class MainActivity : Activity() {
                 status.text = "Pasta do Obsidian conectada."
 
             } catch (e: Exception) {
+
                 status.text = "Não foi possível conectar a pasta."
             }
         }
     }
 
     private fun registerCallReceiver() {
+
         if (callReceiverRegistered) return
 
-        val filter = IntentFilter().apply {
-            addAction(VoiceCallService.ACTION_SPEECH_RESULT)
-            addAction(VoiceCallService.ACTION_SPEECH_STARTED)
-        }
+        val filter = IntentFilter(
+            VoiceCallService.ACTION_SPEECH_RESULT
+        )
 
         if (Build.VERSION.SDK_INT >= 33) {
+
             registerReceiver(
                 callReceiver,
                 filter,
                 Context.RECEIVER_NOT_EXPORTED
             )
+
         } else {
+
             @Suppress("DEPRECATION")
-            registerReceiver(callReceiver, filter)
+            registerReceiver(
+                callReceiver,
+                filter
+            )
         }
 
         callReceiverRegistered = true
     }
 
     private fun toggleCallMode() {
+
         if (callMode) {
             stopCallMode()
         } else {
@@ -925,14 +1189,17 @@ class MainActivity : Activity() {
     }
 
     private fun startCallMode() {
+
         if (
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+
             requestPermissions(
                 arrayOf(Manifest.permission.RECORD_AUDIO),
                 200
             )
+
             return
         }
 
@@ -941,15 +1208,19 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+
             requestPermissions(
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 201
             )
+
             return
         }
 
         try {
+
             callMode = true
+
             callButton.text = "ENCERRAR LIGAÇÃO"
             micButton.isEnabled = false
 
@@ -959,23 +1230,33 @@ class MainActivity : Activity() {
             ).setAction(VoiceCallService.ACTION_START)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
                 startForegroundService(serviceIntent)
+
             } else {
+
                 startService(serviceIntent)
             }
 
             status.text = "Ligação ativa. Estou ouvindo..."
 
         } catch (error: Exception) {
+
             callMode = false
+
             callButton.text = "INICIAR LIGAÇÃO"
             micButton.isEnabled = true
+
             status.text = "Não foi possível iniciar a ligação."
         }
     }
 
     private fun stopCallMode() {
+
         callMode = false
+
+        // Impede que o callback de uma fala antiga reative a escuta.
+        activeUtteranceId = null
 
         tts?.stop()
         sphere.talking = false
@@ -986,10 +1267,12 @@ class MainActivity : Activity() {
 
         callButton.text = "INICIAR LIGAÇÃO"
         micButton.isEnabled = true
+
         status.text = "Ligação encerrada."
     }
 
     private fun resumeCallListening() {
+
         if (!callMode) return
 
         val intent = Intent(
@@ -1004,6 +1287,7 @@ class MainActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
+
         super.onRequestPermissionsResult(
             requestCode,
             permissions,
@@ -1011,19 +1295,26 @@ class MainActivity : Activity() {
         )
 
         if (requestCode == 200 || requestCode == 201) {
+
             if (
                 grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED
             ) {
+
                 startCallMode()
+
             } else {
-                status.text = "A permissão é necessária para a ligação."
+
+                status.text =
+                    "A permissão é necessária para a ligação."
             }
         }
     }
 
     private fun sendTyped() {
+
         val text = msgInput.text.toString().trim()
+
         if (text.isEmpty()) return
 
         msgInput.setText("")
@@ -1031,12 +1322,15 @@ class MainActivity : Activity() {
     }
 
     private fun manualListen() {
+
         if (callMode) return
 
         if (listening) {
+
             recognizer?.stopListening()
             listening = false
             micButton.text = "MIC"
+
             return
         }
 
@@ -1044,9 +1338,11 @@ class MainActivity : Activity() {
     }
 
     private fun startListening() {
+
         if (callMode) return
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+
             status.text = "Reconhecimento de voz indisponível."
             return
         }
@@ -1055,23 +1351,31 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+
             requestPermissions(
                 arrayOf(Manifest.permission.RECORD_AUDIO),
                 1
             )
+
             return
         }
 
         try {
+
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+
+            recognizer =
+                SpeechRecognizer.createSpeechRecognizer(this)
 
             recognizer?.setRecognitionListener(
+
                 object : RecognitionListener {
 
                     override fun onReadyForSpeech(params: Bundle?) {
+
                         listening = true
                         micButton.text = "OUVINDO"
+
                         status.text = "Estou ouvindo..."
                     }
 
@@ -1080,24 +1384,29 @@ class MainActivity : Activity() {
                     override fun onBufferReceived(buffer: ByteArray?) {}
 
                     override fun onEndOfSpeech() {
+
                         listening = false
                         micButton.text = "MIC"
                     }
 
                     override fun onError(error: Int) {
+
                         listening = false
                         micButton.text = "MIC"
+
                         status.text =
                             "Não consegui entender. Tente novamente."
                     }
 
                     override fun onResults(results: Bundle?) {
+
                         listening = false
                         micButton.text = "MIC"
 
-                        val matches = results?.getStringArrayList(
-                            SpeechRecognizer.RESULTS_RECOGNITION
-                        )
+                        val matches =
+                            results?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )
 
                         val text = matches?.firstOrNull()?.trim()
 
@@ -1106,19 +1415,33 @@ class MainActivity : Activity() {
                         }
                     }
 
-                    override fun onPartialResults(partialResults: Bundle?) {}
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onPartialResults(
+                        partialResults: Bundle?
+                    ) {
+                    }
+
+                    override fun onEvent(
+                        eventType: Int,
+                        params: Bundle?
+                    ) {
+                    }
                 }
             )
 
             val intent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
             ).apply {
+
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    "pt-BR"
+                )
+
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
                     false
@@ -1128,27 +1451,72 @@ class MainActivity : Activity() {
             recognizer?.startListening(intent)
 
         } catch (e: Exception) {
+
             listening = false
             micButton.text = "MIC"
+
             status.text = "Erro ao iniciar o microfone."
         }
     }
 
     private fun speak(text: String) {
+
         if (text.isBlank()) return
 
-        tts?.speak(
+        val engine = tts
+
+        if (engine == null) {
+
+            status.text = "A voz ainda não está pronta."
+            resumeCallListening()
+
+            return
+        }
+
+        utteranceCounter += 1
+
+        val utteranceId = "molly_reply_$utteranceCounter"
+
+        activeUtteranceId = utteranceId
+
+        // Pausa o reconhecimento ANTES de a Molly começar a falar.
+        if (callMode) {
+
+            val event = Intent(
+                VoiceCallService.ACTION_TTS_STARTED
+            ).setPackage(packageName)
+
+            sendBroadcast(event)
+        }
+
+        val result = engine.speak(
             text,
             TextToSpeech.QUEUE_FLUSH,
             null,
-            "molly_reply"
+            utteranceId
         )
+
+        if (result == TextToSpeech.ERROR) {
+            finishSpeaking(utteranceId)
+        }
     }
 
-    private fun finishSpeaking() {
+    private fun finishSpeaking(utteranceId: String?) {
+
         runOnUiThread {
+
+            // Ignora callbacks de falas antigas que foram substituídas.
+            if (utteranceId != activeUtteranceId) {
+                return@runOnUiThread
+            }
+
+            activeUtteranceId = null
+
             sphere.talking = false
+
             status.text = "Pronto para receber comandos."
+
+            // Reativa a escuta somente depois de a fala terminar.
             resumeCallListening()
         }
     }
@@ -1156,10 +1524,14 @@ class MainActivity : Activity() {
     // ---------- CONTROLE DE CANCELAMENTO DAS RESPOSTAS ----------
 
     private fun beginRequest(): Int {
+
         synchronized(requestLock) {
+
             activeRequestId += 1
+
             activeConnection?.disconnect()
             activeConnection = null
+
             return activeRequestId
         }
     }
@@ -1172,11 +1544,16 @@ class MainActivity : Activity() {
         requestId: Int,
         connection: HttpURLConnection
     ): Boolean {
+
         val accepted = synchronized(requestLock) {
+
             if (requestId == activeRequestId) {
+
                 activeConnection = connection
                 true
+
             } else {
+
                 false
             }
         }
@@ -1188,8 +1565,12 @@ class MainActivity : Activity() {
         return accepted
     }
 
-    private fun clearConnection(connection: HttpURLConnection) {
+    private fun clearConnection(
+        connection: HttpURLConnection
+    ) {
+
         synchronized(requestLock) {
+
             if (activeConnection === connection) {
                 activeConnection = null
             }
@@ -1197,8 +1578,11 @@ class MainActivity : Activity() {
     }
 
     private fun cancelCurrentRequest() {
+
         synchronized(requestLock) {
+
             activeRequestId += 1
+
             activeConnection?.disconnect()
             activeConnection = null
         }
@@ -1207,6 +1591,7 @@ class MainActivity : Activity() {
     }
 
     private fun memUri(): Uri? {
+
         val saved = prefs.getString("vault_uri", null)
             ?: return null
 
@@ -1214,13 +1599,16 @@ class MainActivity : Activity() {
     }
 
     private fun readMemory(): String {
+
         val tree = memUri() ?: return ""
 
         return try {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                tree,
-                DocumentsContract.getTreeDocumentId(tree)
-            )
+
+            val children =
+                DocumentsContract.buildChildDocumentsUriUsingTree(
+                    tree,
+                    DocumentsContract.getTreeDocumentId(tree)
+                )
 
             val cursor = contentResolver.query(
                 children,
@@ -1236,12 +1624,17 @@ class MainActivity : Activity() {
             var fileUri: Uri? = null
 
             cursor?.use {
+
                 while (it.moveToNext()) {
+
                     if (it.getString(1) == "Jarvis-Memoria.md") {
-                        fileUri = DocumentsContract.buildDocumentUriUsingTree(
-                            tree,
-                            it.getString(0)
-                        )
+
+                        fileUri =
+                            DocumentsContract.buildDocumentUriUsingTree(
+                                tree,
+                                it.getString(0)
+                            )
+
                         break
                     }
                 }
@@ -1254,18 +1647,25 @@ class MainActivity : Activity() {
                 ?.use { it.readText() } ?: ""
 
         } catch (e: Exception) {
+
             ""
         }
     }
 
-    private fun saveMemory(question: String, answer: String) {
+    private fun saveMemory(
+        question: String,
+        answer: String
+    ) {
+
         val tree = memUri() ?: return
 
         try {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                tree,
-                DocumentsContract.getTreeDocumentId(tree)
-            )
+
+            val children =
+                DocumentsContract.buildChildDocumentsUriUsingTree(
+                    tree,
+                    DocumentsContract.getTreeDocumentId(tree)
+                )
 
             val cursor = contentResolver.query(
                 children,
@@ -1281,18 +1681,24 @@ class MainActivity : Activity() {
             var target: Uri? = null
 
             cursor?.use {
+
                 while (it.moveToNext()) {
+
                     if (it.getString(1) == "Jarvis-Memoria.md") {
-                        target = DocumentsContract.buildDocumentUriUsingTree(
-                            tree,
-                            it.getString(0)
-                        )
+
+                        target =
+                            DocumentsContract.buildDocumentUriUsingTree(
+                                tree,
+                                it.getString(0)
+                            )
+
                         break
                     }
                 }
             }
 
             if (target == null) {
+
                 target = DocumentsContract.createDocument(
                     contentResolver,
                     tree,
@@ -1315,7 +1721,8 @@ class MainActivity : Activity() {
             val u1 = question.replace("\n", " ")
             val r1 = answer.replace("\n", " ")
 
-            val line = "\n\n## $stamp\nDavi: $u1\nMolly: $r1\n"
+            val line =
+                "\n\n## $stamp\nDavi: $u1\nMolly: $r1\n"
 
             contentResolver.openOutputStream(u, "wt")?.use {
                 it.write((old + line).toByteArray())
@@ -1326,7 +1733,11 @@ class MainActivity : Activity() {
     }
         // ---------- HISTÓRICO E CONEXÕES ----------
 
-    private fun addTurn(role: String, text: String) {
+    private fun addTurn(
+        role: String,
+        text: String
+    ) {
+
         val safeText = text.take(2500)
         val part = JSONObject().put("text", safeText)
 
@@ -1345,6 +1756,7 @@ class MainActivity : Activity() {
         var totalChars = 0
 
         for (i in history.length() - 1 downTo 0) {
+
             val item = history.optJSONObject(i) ?: continue
             val parts = item.optJSONArray("parts") ?: continue
             val partText = parts.optJSONObject(0)?.optString("text") ?: ""
@@ -1371,13 +1783,16 @@ class MainActivity : Activity() {
         body: JSONObject,
         requestId: Int
     ): Pair<Int, String> {
-        val connection = URL(urlText).openConnection() as HttpURLConnection
+
+        val connection =
+            URL(urlText).openConnection() as HttpURLConnection
 
         if (!attachConnection(requestId, connection)) {
             return Pair(0, "Solicitação interrompida.")
         }
 
         try {
+
             connection.requestMethod = "POST"
             connection.connectTimeout = 150000
             connection.readTimeout = 180000
@@ -1419,13 +1834,16 @@ class MainActivity : Activity() {
             return Pair(code, response)
 
         } finally {
+
             clearConnection(connection)
             connection.disconnect()
         }
     }
 
     private fun errMsg(txt: String): String {
+
         return try {
+
             val json = JSONObject(txt)
             val error = json.optJSONObject("error")
 
@@ -1434,6 +1852,7 @@ class MainActivity : Activity() {
                 ?: txt.take(250)
 
         } catch (e: Exception) {
+
             txt.take(250)
         }
     }
@@ -1444,6 +1863,7 @@ class MainActivity : Activity() {
         requestId: Int,
         onChunk: (String) -> Unit
     ): Pair<String?, String> {
+
         val key = geminiKey()
 
         if (key.isBlank()) {
@@ -1451,10 +1871,12 @@ class MainActivity : Activity() {
         }
 
         var connection: HttpURLConnection? = null
+
         val answer = StringBuilder()
         val fontes = linkedMapOf<String, String>()
 
         try {
+
             if (!isRequestActive(requestId)) {
                 return Pair(null, "Solicitação interrompida.")
             }
@@ -1462,6 +1884,7 @@ class MainActivity : Activity() {
             val contents = JSONArray()
 
             for (i in 0 until history.length()) {
+
                 val item = history.optJSONObject(i) ?: continue
                 val role = item.optString("role")
 
@@ -1502,10 +1925,11 @@ class MainActivity : Activity() {
                 )
 
             /*
-             * Quando a pesquisa está ativada, o Gemini recebe a ferramenta
-             * Google Search e decide se deve utilizá-la.
+             * Quando a pesquisa está ativada, o Gemini recebe
+             * a ferramenta Google Search e decide se deve utilizá-la.
              */
             if (usarPesquisaGoogle) {
+
                 body.put(
                     "tools",
                     JSONArray().put(
@@ -1548,6 +1972,7 @@ class MainActivity : Activity() {
             val code = connection.responseCode
 
             if (code !in 200..299) {
+
                 val err = connection.errorStream
                     ?.bufferedReader()?.use { it.readText() } ?: ""
 
@@ -1558,7 +1983,9 @@ class MainActivity : Activity() {
             }
 
             connection.inputStream.bufferedReader().use { reader ->
+
                 while (true) {
+
                     if (!isRequestActive(requestId)) break
 
                     val line = reader.readLine() ?: break
@@ -1566,6 +1993,7 @@ class MainActivity : Activity() {
                     if (!line.startsWith("data:")) continue
 
                     val data = line.removePrefix("data:").trim()
+
                     if (data.isEmpty()) continue
 
                     val candidate = JSONObject(data)
@@ -1578,7 +2006,9 @@ class MainActivity : Activity() {
                         ?.optJSONArray("groundingChunks")
 
                     if (chunks != null) {
+
                         for (i in 0 until chunks.length()) {
+
                             val web = chunks.optJSONObject(i)
                                 ?.optJSONObject("web") ?: continue
 
@@ -1589,7 +2019,10 @@ class MainActivity : Activity() {
                                 uri.startsWith("https://") ||
                                 uri.startsWith("http://")
                             ) {
-                                fontes[uri] = title.ifBlank { "Fonte" }
+
+                                fontes[uri] = title.ifBlank {
+                                    "Fonte"
+                                }
                             }
                         }
                     }
@@ -1600,6 +2033,7 @@ class MainActivity : Activity() {
                         ?: continue
 
                     for (i in 0 until parts.length()) {
+
                         answer.append(
                             parts.optJSONObject(i)?.optString("text") ?: ""
                         )
@@ -1622,12 +2056,15 @@ class MainActivity : Activity() {
             }
 
             val respostaFinal = buildString {
+
                 append(texto)
 
                 if (usarPesquisaGoogle && fontes.isNotEmpty()) {
+
                     append("\n\nFontes consultadas:\n")
 
                     fontes.entries.take(5).forEachIndexed { index, fonte ->
+
                         append(
                             "${index + 1}. ${fonte.value}: ${fonte.key}\n"
                         )
@@ -1638,6 +2075,7 @@ class MainActivity : Activity() {
             return Pair(respostaFinal, "")
 
         } catch (e: Exception) {
+
             if (!isRequestActive(requestId)) {
                 return Pair(null, "Solicitação interrompida.")
             }
@@ -1654,7 +2092,9 @@ class MainActivity : Activity() {
             )
 
         } finally {
+
             if (connection != null) {
+
                 clearConnection(connection)
                 connection.disconnect()
             }
@@ -1665,6 +2105,7 @@ class MainActivity : Activity() {
         sys: String,
         requestId: Int
     ): Pair<String?, String> {
+
         val key = groqKey()
 
         if (key.isBlank()) {
@@ -1672,6 +2113,7 @@ class MainActivity : Activity() {
         }
 
         return try {
+
             val messages = JSONArray()
 
             messages.put(
@@ -1681,6 +2123,7 @@ class MainActivity : Activity() {
             )
 
             for (i in 0 until history.length()) {
+
                 val item = history.optJSONObject(i) ?: continue
                 val role = item.optString("role")
 
@@ -1690,6 +2133,7 @@ class MainActivity : Activity() {
                 val content = StringBuilder()
 
                 for (j in 0 until parts.length()) {
+
                     val part = parts.optJSONObject(j) ?: continue
                     content.append(part.optString("text"))
                 }
@@ -1728,6 +2172,7 @@ class MainActivity : Activity() {
             val response = result.second
 
             if (code !in 200..299) {
+
                 return Pair(
                     null,
                     "Groq HTTP $code: ${errMsg(response)}"
@@ -1735,6 +2180,7 @@ class MainActivity : Activity() {
             }
 
             val json = JSONObject(response)
+
             val choices = json.optJSONArray("choices")
                 ?: return Pair(null, "Groq não retornou opções.")
 
@@ -1745,15 +2191,22 @@ class MainActivity : Activity() {
                 ?.trim()
 
             if (answer.isNullOrBlank()) {
+
                 Pair(null, "Groq retornou uma resposta vazia.")
+
             } else {
+
                 Pair(answer, "")
             }
 
         } catch (e: Exception) {
+
             if (!isRequestActive(requestId)) {
+
                 Pair(null, "Solicitação interrompida.")
+
             } else {
+
                 Pair(
                     null,
                     "Groq: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
@@ -1768,18 +2221,23 @@ class MainActivity : Activity() {
         consulta: String,
         mensagemOriginal: String
     ) {
+
         if (busy) {
+
             status.text = "Aguarde, estou respondendo."
             resumeCallListening()
+
             return
         }
 
         if (geminiKey().isBlank()) {
+
             addMessage(
                 "Molly",
                 "A pesquisa inteligente precisa de uma chave do Gemini configurada.",
                 false
             )
+
             resumeCallListening()
             return
         }
@@ -1790,13 +2248,24 @@ class MainActivity : Activity() {
         status.text = "Pesquisando na internet..."
 
         addMessage("VOCÊ", mensagemOriginal, true)
-        addTurn("user", "Pesquise na internet: $consulta")
+
+        addTurn(
+            "user",
+            "Pesquise na internet: $consulta"
+        )
 
         Thread {
+
             try {
+
                 val memoria = readMemory().takeLast(3000)
 
-                val instrucao = systemPrompt +
+                /*
+                 * AQUI OS SENTIMENTOS TAMBÉM SÃO CONECTADOS
+                 * PARA AS PERGUNTAS QUE ENVOLVEM PESQUISA.
+                 */
+                val instrucao =
+                    emotionalSystemPrompt(mensagemOriginal) +
                     "\nPesquise usando o Google Search. " +
                     "Analise os resultados, responda em português do Brasil, " +
                     "resuma as informações e não invente fontes. " +
@@ -1814,12 +2283,15 @@ class MainActivity : Activity() {
                     usarPesquisaGoogle = true,
                     requestId = requestId
                 ) { parcial ->
+
                     runOnUiThread {
+
                         if (!isRequestActive(requestId)) {
                             return@runOnUiThread
                         }
 
                         if (liveView == null) {
+
                             addMessage(
                                 "Molly",
                                 parcial,
@@ -1830,8 +2302,11 @@ class MainActivity : Activity() {
                                 chatArea.childCount - 1
                             ) as? LinearLayout
 
-                            liveView = bubble?.getChildAt(1) as? TextView
+                            liveView =
+                                bubble?.getChildAt(1) as? TextView
+
                         } else {
+
                             liveView?.text = parcial
                         }
 
@@ -1848,11 +2323,13 @@ class MainActivity : Activity() {
                 val resposta = resultado.first
 
                 if (resposta != null) {
+
                     addTurn("model", resposta)
                     saveMemory(mensagemOriginal, resposta)
                 }
 
                 runOnUiThread {
+
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -1860,13 +2337,17 @@ class MainActivity : Activity() {
                     busy = false
 
                     if (resposta != null) {
+
                         if (liveView == null) {
+
                             addMessage(
                                 "Molly",
                                 resposta,
                                 false
                             )
+
                         } else {
+
                             liveView?.text = resposta
                         }
 
@@ -1877,7 +2358,9 @@ class MainActivity : Activity() {
                                 "\n\nFontes consultadas:"
                             )
                         )
+
                     } else {
+
                         addMessage(
                             "SISTEMA",
                             "Não consegui pesquisar: ${resultado.second}",
@@ -1885,12 +2368,15 @@ class MainActivity : Activity() {
                         )
 
                         status.text = "Falha na pesquisa."
+
                         resumeCallListening()
                     }
                 }
 
             } catch (e: Exception) {
+
                 runOnUiThread {
+
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -1907,26 +2393,31 @@ class MainActivity : Activity() {
                     resumeCallListening()
                 }
             }
+
         }.start()
     }
 
     // ---------- PROCESSAMENTO DAS MENSAGENS ----------
 
     private fun ask(text: String) {
+
         if (busy) {
+
             status.text = "Aguarde, estou respondendo."
             resumeCallListening()
+
             return
         }
 
-        // O cérebro continua identificando ações diretas,
-        // como abrir o navegador ou abrir um link.
+        // O cérebro continua identificando ações diretas.
         val comando = jarvisBrain.interpretar(text)
 
         when (comando.tipo) {
 
             JarvisBrain.TipoAcao.ABRIR_CHROME -> {
+
                 addMessage("VOCÊ", text, true)
+
                 abrirChrome()
 
                 addMessage(
@@ -1936,23 +2427,32 @@ class MainActivity : Activity() {
                 )
 
                 status.text = "Comando executado."
+
                 resumeCallListening()
                 return
             }
 
             JarvisBrain.TipoAcao.PESQUISAR_GOOGLE -> {
-                pesquisarComGoogle(comando.conteudo, text)
+
+                pesquisarComGoogle(
+                    comando.conteudo,
+                    text
+                )
+
                 return
             }
 
             JarvisBrain.TipoAcao.ABRIR_LINK -> {
+
                 addMessage("VOCÊ", text, true)
 
                 try {
+
                     val intent = Intent(
                         Intent.ACTION_VIEW,
                         Uri.parse(comando.conteudo)
                     )
+
                     startActivity(intent)
 
                     addMessage(
@@ -1964,6 +2464,7 @@ class MainActivity : Activity() {
                     status.text = "Link aberto."
 
                 } catch (e: Exception) {
+
                     addMessage(
                         "Molly",
                         "Não consegui abrir esse link.",
@@ -1978,12 +2479,14 @@ class MainActivity : Activity() {
             }
 
             JarvisBrain.TipoAcao.CONVERSAR -> {
+
                 // Continua para a inteligência artificial.
-                // A decisão sobre pesquisar será feita pelo Gemini.
+                // O Gemini decide se precisa pesquisar.
             }
         }
 
         if (!hasKey()) {
+
             status.text = "Configure uma chave do Gemini ou da Groq."
 
             addMessage(
@@ -2005,13 +2508,27 @@ class MainActivity : Activity() {
         addTurn("user", text)
 
         Thread {
+
             try {
+
                 val memory = readMemory().takeLast(3000)
 
+                /*
+                 * AQUI OS SENTIMENTOS SÃO CONECTADOS
+                 * À CONVERSA NORMAL.
+                 *
+                 * A instrução emocional vai tanto para o Gemini
+                 * quanto para a Groq caso ela seja usada como alternativa.
+                 */
+                val baseSystem = emotionalSystemPrompt(text)
+
                 val system = if (memory.isBlank()) {
-                    systemPrompt
+
+                    baseSystem
+
                 } else {
-                    systemPrompt +
+
+                    baseSystem +
                         "\n\nMemória de conversas anteriores. " +
                         "Use somente quando for relevante:\n" +
                         memory
@@ -2031,17 +2548,21 @@ class MainActivity : Activity() {
                  * quando uma pergunta precisa de pesquisa.
                  */
                 if (geminiKey().isNotBlank()) {
+
                     result = streamGemini(
                         system,
                         usarPesquisaGoogle = true,
                         requestId = requestId
                     ) { partial ->
+
                         runOnUiThread {
+
                             if (!isRequestActive(requestId)) {
                                 return@runOnUiThread
                             }
 
                             if (liveView == null) {
+
                                 addMessage(
                                     "Molly",
                                     partial,
@@ -2052,9 +2573,11 @@ class MainActivity : Activity() {
                                     chatArea.childCount - 1
                                 ) as? LinearLayout
 
-                                liveView = bubble?.getChildAt(1) as? TextView
+                                liveView =
+                                    bubble?.getChildAt(1) as? TextView
 
                             } else {
+
                                 liveView?.text = partial
                             }
 
@@ -2072,12 +2595,13 @@ class MainActivity : Activity() {
                 /*
                  * SEGUNDA TENTATIVA: GROQ
                  *
-                 * A Groq continua como alternativa caso o Gemini falhe.
+                 * A Groq recebe o mesmo system prompt emocional.
                  */
                 if (
                     result.first == null &&
                     groqKey().isNotBlank()
                 ) {
+
                     val geminiError = result.second
 
                     val systemGroq = system +
@@ -2097,8 +2621,11 @@ class MainActivity : Activity() {
                     }
 
                     result = if (groqResult.first != null) {
+
                         groqResult
+
                     } else {
+
                         Pair(
                             null,
                             "$geminiError | ${groqResult.second}"
@@ -2113,9 +2640,16 @@ class MainActivity : Activity() {
                 val answer: String
 
                 if (result.first != null) {
+
                     answer = result.first!!
-                    addTurn("model", answer)
+
+                    addTurn(
+                        "model",
+                        answer
+                    )
+
                 } else {
+
                     answer =
                         "Não consegui obter uma resposta. ${result.second}"
                 }
@@ -2127,6 +2661,7 @@ class MainActivity : Activity() {
                 saveMemory(text, answer)
 
                 runOnUiThread {
+
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -2134,20 +2669,26 @@ class MainActivity : Activity() {
                     busy = false
 
                     if (result.first != null) {
+
                         if (liveView == null) {
+
                             addMessage(
                                 "Molly",
                                 answer,
                                 false
                             )
+
                         } else {
+
                             liveView?.text = answer
                         }
 
                         status.text = "Resposta recebida."
+
                         speak(answer)
 
                     } else {
+
                         addMessage(
                             "SISTEMA",
                             answer,
@@ -2162,13 +2703,17 @@ class MainActivity : Activity() {
                 }
 
             } catch (e: Exception) {
+
                 runOnUiThread {
+
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
 
                     busy = false
-                    status.text = "Erro ao processar o comando."
+
+                    status.text =
+                        "Erro ao processar o comando."
 
                     addMessage(
                         "SISTEMA",
@@ -2179,6 +2724,7 @@ class MainActivity : Activity() {
                     resumeCallListening()
                 }
             }
+
         }.start()
     }
 
@@ -2193,9 +2739,11 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+
         cancelCurrentRequest()
 
         if (callReceiverRegistered) {
+
             try {
                 unregisterReceiver(callReceiver)
             } catch (_: Exception) {
@@ -2205,6 +2753,7 @@ class MainActivity : Activity() {
         }
 
         callMode = false
+        activeUtteranceId = null
 
         stopService(
             Intent(this, VoiceCallService::class.java)
