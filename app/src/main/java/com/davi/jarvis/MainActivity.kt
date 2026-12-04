@@ -170,10 +170,38 @@ class MainActivity : Activity() {
         getSharedPreferences("jarvis", MODE_PRIVATE)
     }
 
+    /*
+     * INSTRUÇÕES PRINCIPAIS DO JARVIS
+     *
+     * A ferramenta Google Search ficará disponível nas conversas
+     * normais. O Gemini deverá decidir sozinho quando utilizá-la.
+     */
     private val systemPrompt =
         "Você é o Jarvis, assistente de voz do Davi. " +
         "Responda em português do Brasil, em no máximo 3 frases curtas, " +
-        "de forma simpática, sem markdown e sem asteriscos."
+        "de forma simpática, sem markdown e sem asteriscos. " +
+
+        "Converse naturalmente, como um assistente pessoal inteligente. " +
+        "Entenda perguntas feitas de maneira comum, sem exigir que Davi " +
+        "use frases como 'pesquise no Google' ou 'procure na internet'. " +
+
+        "Decida automaticamente quando uma pergunta precisa de informações " +
+        "atuais ou de consulta externa. " +
+
+        "Use o Google Search quando a pergunta depender de informações " +
+        "recentes, atualizadas ou que possam mudar, como cotação do dólar, " +
+        "clima atual, notícias, resultados de jogos, preços, horários, " +
+        "eventos recentes, situação econômica ou informações atuais " +
+        "sobre pessoas, empresas e serviços. " +
+
+        "Para conhecimentos gerais, explicações, cálculos, ideias, escrita " +
+        "e assuntos que não dependem de informações recentes, responda " +
+        "diretamente sem fazer uma pesquisa desnecessária. " +
+
+        "Nunca diga que pesquisou se não tiver realmente recebido resultados. " +
+        "Não invente notícias, valores, datas, resultados ou fontes. " +
+        "Quando utilizar a pesquisa e receber fontes, use essas fontes " +
+        "para fundamentar a resposta."
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -853,7 +881,8 @@ class MainActivity : Activity() {
             status.text = "Não foi possível iniciar a ligação."
         }
     }
-        private fun stopCallMode() {
+
+    private fun stopCallMode() {
         callMode = false
 
         stopService(
@@ -1141,8 +1170,7 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
         }
     }
-
-    // ---------- HISTÓRICO E CONEXÕES ----------
+        // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(role: String, text: String) {
         val safeText = text.take(2500)
@@ -1300,6 +1328,12 @@ class MainActivity : Activity() {
                         )
                 )
 
+            /*
+             * Quando a pesquisa está ativada, o Gemini recebe a ferramenta
+             * Google Search e decide se deve utilizá-la.
+             *
+             * A decisão não depende de Davi escrever uma ordem específica.
+             */
             if (usarPesquisaGoogle) {
                 body.put(
                     "tools",
@@ -1660,7 +1694,8 @@ class MainActivity : Activity() {
             return
         }
 
-        // O cérebro interpreta o comando antes de chamar as IAs.
+        // O cérebro continua identificando ações diretas,
+        // como abrir o navegador ou abrir um link.
         val comando = jarvisBrain.interpretar(text)
 
         when (comando.tipo) {
@@ -1713,7 +1748,8 @@ class MainActivity : Activity() {
             }
 
             JarvisBrain.TipoAcao.CONVERSAR -> {
-                // Continua para Gemini ou Groq.
+                // Continua para a inteligência artificial.
+                // A decisão sobre pesquisar será feita pelo Gemini.
             }
         }
 
@@ -1756,9 +1792,25 @@ class MainActivity : Activity() {
 
                 var liveView: TextView? = null
 
-                // Primeira tentativa: Gemini.
+                /*
+                 * PRIMEIRA TENTATIVA: GEMINI
+                 *
+                 * A mudança mais importante está aqui:
+                 *
+                 * antes:
+                 * streamGemini(system) { ... }
+                 *
+                 * agora:
+                 * streamGemini(system, usarPesquisaGoogle = true) { ... }
+                 *
+                 * Isso disponibiliza o Google Search também nas perguntas
+                 * normais. O Gemini decide se precisa pesquisar ou não.
+                 */
                 if (geminiKey().isNotBlank()) {
-                    result = streamGemini(system) { partial ->
+                    result = streamGemini(
+                        system,
+                        usarPesquisaGoogle = true
+                    ) { partial ->
                         runOnUiThread {
                             if (liveView == null) {
                                 addMessage(
@@ -1784,13 +1836,27 @@ class MainActivity : Activity() {
                     }
                 }
 
-                // Segunda tentativa: Groq, se Gemini falhar.
+                /*
+                 * SEGUNDA TENTATIVA: GROQ
+                 *
+                 * A Groq continua como alternativa caso o Gemini falhe.
+                 * Porém, a Groq não recebe automaticamente os resultados
+                 * do Google Search desta implementação.
+                 */
                 if (
                     result.first == null &&
                     groqKey().isNotBlank()
                 ) {
                     val geminiError = result.second
-                    val groqResult = callGroq(system)
+
+                    val systemGroq = system +
+                        "\n\nNeste modo, você não tem acesso direto à pesquisa " +
+                        "ao vivo. Se a pergunta depender de informações atuais " +
+                        "que não estejam no histórico, explique que não conseguiu " +
+                        "confirmar esses dados. Nunca invente cotações, notícias, " +
+                        "clima, resultados esportivos ou acontecimentos recentes."
+
+                    val groqResult = callGroq(systemGroq)
 
                     result = if (groqResult.first != null) {
                         groqResult
