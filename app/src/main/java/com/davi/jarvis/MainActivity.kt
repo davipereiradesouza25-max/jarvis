@@ -1347,7 +1347,7 @@ class MainActivity : Activity() {
             }
 
             connection = URL(
-               "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse"
+               "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
             ).openConnection() as HttpURLConnection
 
             connection.requestMethod = "POST"
@@ -1843,8 +1843,7 @@ class MainActivity : Activity() {
                  * Porém, a Groq não recebe automaticamente os resultados
                  * do Google Search desta implementação.
                  */
-             if (
-    false &&
+   if (
     result.first == null &&
     groqKey().isNotBlank()
 ) {
