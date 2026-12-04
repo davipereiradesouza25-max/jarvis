@@ -9,21 +9,41 @@ class FallbackIA(
     private val groq: GroqConexao
 ) {
 
-    fun tentarResolver(pergunta: String): String {
-        val respostaGemini = gemini.perguntar(pergunta)
+    private fun falhou(resposta: String): Boolean {
+        val texto = resposta.trim()
 
-        if (!respostaGemini.startsWith("Erro") &&
-            !respostaGemini.startsWith("Falha")) {
+        return texto.isBlank() ||
+            texto.startsWith("ERRO:", ignoreCase = true) ||
+            texto.startsWith("Erro", ignoreCase = true) ||
+            texto.startsWith("Falha", ignoreCase = true)
+    }
+
+    fun tentarResolver(pergunta: String): String {
+
+        if (pergunta.isBlank()) {
+            return "Não recebi uma pergunta."
+        }
+
+        val respostaGemini = try {
+            gemini.perguntar(pergunta)
+        } catch (erro: Exception) {
+            "ERRO: ${erro.message}"
+        }
+
+        if (!falhou(respostaGemini)) {
             return respostaGemini
         }
 
-        val respostaGroq = groq.perguntar(pergunta)
+        val respostaGroq = try {
+            groq.perguntar(pergunta)
+        } catch (erro: Exception) {
+            "ERRO: ${erro.message}"
+        }
 
-        if (!respostaGroq.startsWith("Erro") &&
-            !respostaGroq.startsWith("Falha")) {
+        if (!falhou(respostaGroq)) {
             return respostaGroq
         }
 
-        return "Não consegui resolver agora. Tente novamente mais tarde."
+        return "Não consegui obter uma resposta agora. Verifique sua conexão com a internet e as chaves das IAs."
     }
 }
