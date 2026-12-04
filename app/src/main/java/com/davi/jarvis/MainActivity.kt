@@ -1843,10 +1843,11 @@ class MainActivity : Activity() {
                  * Porém, a Groq não recebe automaticamente os resultados
                  * do Google Search desta implementação.
                  */
-                if (
-                    result.first == null &&
-                    groqKey().isNotBlank()
-                ) {
+             if (
+    false &&
+    result.first == null &&
+    groqKey().isNotBlank()
+) {
                     val geminiError = result.second
 
                     val systemGroq = system +
