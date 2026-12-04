@@ -171,13 +171,13 @@ class MainActivity : Activity() {
     }
 
     /*
-     * INSTRUÇÕES PRINCIPAIS DO JARVIS
+     * INSTRUÇÕES PRINCIPAIS DA MOLLY
      *
      * A ferramenta Google Search ficará disponível nas conversas
      * normais. O Gemini deverá decidir sozinho quando utilizá-la.
      */
     private val systemPrompt =
-        "Você é o Jarvis, assistente de voz do Davi. " +
+        "Você é a Molly, assistente pessoal de voz do Davi. " +
         "Responda em português do Brasil, em no máximo 3 frases curtas, " +
         "de forma simpática, sem markdown e sem asteriscos. " +
 
@@ -365,83 +365,83 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
 
+        // CABEÇALHO MOLLY
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(12))
+            setPadding(dp(4), dp(8), dp(4), dp(14))
         }
 
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        titleColumn.addView(
-            label("J.A.R.V.I.S.", 23f, CYAN, true)
-        )
+        titleColumn.addView(label("Molly", 27f, CYAN, true))
+        titleColumn.addView(label("ASSISTENTE PESSOAL INTELIGENTE", 9f, MUTED, true))
 
-        titleColumn.addView(
-            label("ASSISTENTE PESSOAL", 10f, MUTED, true)
-        )
+        header.addView(titleColumn, LinearLayout.LayoutParams(0, wrap, 1f))
 
-        header.addView(
-            titleColumn,
-            LinearLayout.LayoutParams(0, wrap, 1f)
-        )
-
-        header.addView(label("● ONLINE", 11f, CYAN, true))
+        val online = label("● ONLINE", 10f, CYAN, true).apply {
+            background = rounded(Color.rgb(10, 43, 61), 20, Color.rgb(35, 130, 165))
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+        }
+        header.addView(online)
         root.addView(header)
 
+        // PAINEL HOLOGRÁFICO CENTRAL
         val spherePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = rounded(PANEL, 22, Color.rgb(20, 65, 95))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(Color.rgb(7, 20, 38), 26, Color.rgb(24, 103, 139))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
 
+        val coreLabel = label("NÚCLEO DE INTELIGÊNCIA", 10f, CYAN, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+        }
+        spherePanel.addView(coreLabel)
+
         sphere = SphereView(this)
+        spherePanel.addView(sphere, LinearLayout.LayoutParams(match, dp(188)))
 
-        spherePanel.addView(
-            sphere,
-            LinearLayout.LayoutParams(match, dp(190))
-        )
+        val coreStatus = label("MOLLY • SISTEMA ATIVO", 9f, MUTED, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        spherePanel.addView(coreStatus)
 
-        val sphereCaption = label(
-            "NÚCLEO DE INTELIGÊNCIA",
-            10f,
-            CYAN,
-            true
-        )
-
-        sphereCaption.gravity = Gravity.CENTER
-        sphereCaption.setPadding(0, dp(4), 0, dp(8))
-        spherePanel.addView(sphereCaption)
-
-        root.addView(
-            spherePanel,
-            LinearLayout.LayoutParams(match, wrap)
-        )
+        root.addView(spherePanel, LinearLayout.LayoutParams(match, wrap).apply {
+            bottomMargin = dp(10)
+        })
 
         status = label(
-            if (hasKey()) "Sistema pronto para receber comandos."
-            else "Configure suas chaves para começar.",
+            if (hasKey()) "Estou pronta para receber suas instruções."
+            else "Configure uma chave de IA para começar.",
             12f,
             MUTED
-        )
-
-        status.gravity = Gravity.CENTER
-        status.setPadding(dp(4), dp(12), dp(4), dp(8))
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(10))
+        }
         root.addView(status)
 
-        val chatTitle = label("CONVERSA", 11f, CYAN, true)
-        chatTitle.setPadding(dp(4), dp(4), 0, dp(8))
-        root.addView(chatTitle)
+        val chatHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), dp(2), dp(3), dp(8))
+        }
+        chatHeader.addView(label("CONVERSA", 10f, CYAN, true),
+            LinearLayout.LayoutParams(0, wrap, 1f))
+        chatHeader.addView(label("AO VIVO", 9f, MUTED, true))
+        root.addView(chatHeader)
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = false
-            background = rounded(Color.rgb(8, 17, 32), 16)
+            background = rounded(Color.rgb(7, 15, 29), 20, Color.rgb(22, 53, 78))
             clipToPadding = false
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
@@ -451,40 +451,31 @@ class MainActivity : Activity() {
         }
 
         val welcome = label(
-            "JARVIS: Olá! Estou aguardando suas instruções.",
+            "Molly\nOlá! Estou pronta para ajudar. O que vamos fazer hoje?",
             13f,
             WHITE
-        )
-
-        welcome.setPadding(dp(12), dp(10), dp(12), dp(10))
-        welcome.background = rounded(PANEL, 14)
-
-        chatArea.addView(
-            welcome,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(8)
-            }
-        )
-
+        ).apply {
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(Color.rgb(13, 31, 51), 16, Color.rgb(25, 82, 112))
+        }
+        chatArea.addView(welcome, LinearLayout.LayoutParams(match, wrap).apply {
+            bottomMargin = dp(8)
+        })
         chatScroll.addView(chatArea)
 
-        root.addView(
-            chatScroll,
-            LinearLayout.LayoutParams(match, 0, 1f).apply {
-                bottomMargin = dp(10)
-            }
-        )
+        root.addView(chatScroll, LinearLayout.LayoutParams(match, 0, 1f).apply {
+            bottomMargin = dp(10)
+        })
 
+        // CONFIGURAÇÕES: GEMINI, GROQ E OBSIDIAN
         settingsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            background = rounded(PANEL, 18, CYAN)
+            background = rounded(Color.rgb(10, 25, 43), 20, Color.rgb(40, 145, 180))
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-
-        settingsPanel.addView(
-            label("CONFIGURAÇÕES DO SISTEMA", 14f, CYAN, true)
-        )
+        settingsPanel.addView(label("CONFIGURAÇÕES DA MOLLY", 13f, CYAN, true))
 
         geminiInput = field("Chave do Gemini (vazio = manter)", true)
         groqInput = field("Chave da Groq (vazio = manter)", true)
@@ -492,156 +483,95 @@ class MainActivity : Activity() {
         groqModelInput.setText(groqModel())
 
         for (input in listOf(geminiInput, groqInput, groqModelInput)) {
-            settingsPanel.addView(
-                input,
-                LinearLayout.LayoutParams(match, wrap).apply {
-                    topMargin = dp(8)
-                }
-            )
+            settingsPanel.addView(input, LinearLayout.LayoutParams(match, wrap).apply {
+                topMargin = dp(8)
+            })
         }
 
         val saveKeys = styledButton("SALVAR CONFIGURAÇÕES")
         saveKeys.setOnClickListener { saveKeys() }
+        settingsPanel.addView(saveKeys, LinearLayout.LayoutParams(match, wrap).apply {
+            topMargin = dp(8)
+        })
 
-        settingsPanel.addView(
-            saveKeys,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(8)
-            }
-        )
-
-        val pick = styledButton(
-            "CONECTAR PASTA DO OBSIDIAN",
-            Color.rgb(100, 190, 220)
-        )
-
+        val pick = styledButton("CONECTAR PASTA DO OBSIDIAN", Color.rgb(75, 170, 205))
         pick.setOnClickListener { pickVault() }
+        settingsPanel.addView(pick, LinearLayout.LayoutParams(match, wrap).apply {
+            topMargin = dp(8)
+        })
 
-        settingsPanel.addView(
-            pick,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(8)
-            }
-        )
+        root.addView(settingsPanel, LinearLayout.LayoutParams(match, wrap).apply {
+            bottomMargin = dp(9)
+        })
 
-        root.addView(
-            settingsPanel,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(10)
-            }
-        )
-
+        // CAMPO DE MENSAGEM E AÇÕES
         val inputPanel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(PANEL, 18, Color.rgb(30, 75, 105))
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = rounded(Color.rgb(11, 27, 46), 20, Color.rgb(35, 115, 150))
+            setPadding(dp(7), dp(5), dp(7), dp(5))
         }
 
         msgInput = EditText(this).apply {
-            hint = "Digite um comando..."
+            hint = "Converse com a Molly..."
             setHintTextColor(MUTED)
             setTextColor(WHITE)
             textSize = 14f
             maxLines = 3
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setPadding(dp(10), dp(8), dp(8), dp(8))
             background = null
         }
+        inputPanel.addView(msgInput, LinearLayout.LayoutParams(0, wrap, 1f))
 
-        inputPanel.addView(
-            msgInput,
-            LinearLayout.LayoutParams(0, wrap, 1f)
-        )
-
-        micButton = styledButton("MIC")
-        micButton.setOnClickListener { manualListen() }
-
-        val photoButton = styledButton("FOTO")
-
+        val photoButton = styledButton("＋")
+        photoButton.contentDescription = "Selecionar foto"
         photoButton.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             intent.type = "image/*"
             intent.addCategory(Intent.CATEGORY_OPENABLE)
             startActivityForResult(intent, 1001)
         }
+        inputPanel.addView(photoButton, LinearLayout.LayoutParams(dp(46), dp(44)).apply {
+            marginStart = dp(3)
+        })
 
-        inputPanel.addView(
-            photoButton,
-            LinearLayout.LayoutParams(wrap, dp(44)).apply {
-                marginStart = dp(4)
-            }
-        )
+        micButton = styledButton("MIC")
+        micButton.setOnClickListener { manualListen() }
+        inputPanel.addView(micButton, LinearLayout.LayoutParams(dp(58), dp(44)).apply {
+            marginStart = dp(3)
+        })
 
-        inputPanel.addView(
-            micButton,
-            LinearLayout.LayoutParams(wrap, dp(44)).apply {
-                marginStart = dp(4)
-            }
-        )
-
-        val send = styledButton("ENVIAR")
+        val send = styledButton("➤")
+        send.contentDescription = "Enviar mensagem"
         send.setOnClickListener { sendTyped() }
+        inputPanel.addView(send, LinearLayout.LayoutParams(dp(48), dp(44)).apply {
+            marginStart = dp(3)
+        })
 
-        inputPanel.addView(
-            send,
-            LinearLayout.LayoutParams(wrap, dp(44)).apply {
-                marginStart = dp(4)
-            }
-        )
+        root.addView(inputPanel, LinearLayout.LayoutParams(match, wrap))
 
-        root.addView(
-            inputPanel,
-            LinearLayout.LayoutParams(match, wrap)
-        )
+        callButton = styledButton("INICIAR MODO DE VOZ", Color.rgb(25, 90, 120))
+        callButton.setTextColor(WHITE)
+        callButton.setOnClickListener { toggleCallMode() }
+        root.addView(callButton, LinearLayout.LayoutParams(match, wrap).apply {
+            topMargin = dp(7)
+        })
 
-        callButton = styledButton("INICIAR LIGAÇÃO")
-        callButton.setOnClickListener {
-            toggleCallMode()
-        }
-
-        root.addView(
-            callButton,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(6)
-            }
-        )
-
-        val config = styledButton(
-            "⚙  CONFIGURAÇÕES",
-            Color.rgb(35, 65, 90)
-        )
-
+        val config = styledButton("⚙  CONFIGURAÇÕES", Color.rgb(25, 43, 63))
         config.setTextColor(WHITE)
-
         config.setOnClickListener {
-            settingsPanel.visibility =
-                if (settingsPanel.visibility == View.VISIBLE) {
-                    View.GONE
-                } else {
-                    View.VISIBLE
-                }
-
+            settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             groqModelInput.setText(groqModel())
         }
+        root.addView(config, LinearLayout.LayoutParams(match, wrap).apply {
+            topMargin = dp(6)
+        })
 
-        root.addView(
-            config,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(8)
-            }
-        )
-
-        val footer = label(
-            "GEMINI  •  GROQ  •  MEMÓRIA OBSIDIAN",
-            9f,
-            MUTED,
-            true
-        )
-
-        footer.gravity = Gravity.CENTER
-        footer.setPadding(0, dp(10), 0, dp(4))
+        val footer = label("GEMINI  •  GROQ  •  MEMÓRIA OBSIDIAN", 9f, MUTED, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(2))
+        }
         root.addView(footer)
 
         setContentView(root)
@@ -1161,7 +1091,7 @@ class MainActivity : Activity() {
             val u1 = question.replace("\n", " ")
             val r1 = answer.replace("\n", " ")
 
-            val line = "\n\n## $stamp\nDavi: $u1\nJarvis: $r1\n"
+            val line = "\n\n## $stamp\nDavi: $u1\nMolly: $r1\n"
 
             contentResolver.openOutputStream(u, "wt")?.use {
                 it.write((old + line).toByteArray())
@@ -1570,7 +1500,7 @@ class MainActivity : Activity() {
 
         if (geminiKey().isBlank()) {
             addMessage(
-                "J.A.R.V.I.S.",
+                "Molly",
                 "A pesquisa inteligente precisa de uma chave do Gemini configurada.",
                 false
             )
@@ -1608,7 +1538,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (liveView == null) {
                             addMessage(
-                                "J.A.R.V.I.S.",
+                                "Molly",
                                 parcial,
                                 false
                             )
@@ -1641,7 +1571,7 @@ class MainActivity : Activity() {
                     if (resposta != null) {
                         if (liveView == null) {
                             addMessage(
-                                "J.A.R.V.I.S.",
+                                "Molly",
                                 resposta,
                                 false
                             )
@@ -1704,7 +1634,7 @@ class MainActivity : Activity() {
                 addMessage("VOCÊ", text, true)
                 abrirChrome()
                 addMessage(
-                    "J.A.R.V.I.S.",
+                    "Molly",
                     "Abrindo o navegador.",
                     false
                 )
@@ -1729,14 +1659,14 @@ class MainActivity : Activity() {
                     startActivity(intent)
 
                     addMessage(
-                        "J.A.R.V.I.S.",
+                        "Molly",
                         "Abrindo o link.",
                         false
                     )
                     status.text = "Link aberto."
                 } catch (e: Exception) {
                     addMessage(
-                        "J.A.R.V.I.S.",
+                        "Molly",
                         "Não consegui abrir esse link.",
                         false
                     )
@@ -1757,7 +1687,7 @@ class MainActivity : Activity() {
             status.text = "Configure uma chave do Gemini ou da Groq."
 
             addMessage(
-                "JARVIS",
+                "Molly",
                 "Preciso que você configure uma chave de API primeiro.",
                 false
             )
@@ -1814,7 +1744,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             if (liveView == null) {
                                 addMessage(
-                                    "J.A.R.V.I.S.",
+                                    "Molly",
                                     partial,
                                     false
                                 )
@@ -1886,7 +1816,7 @@ class MainActivity : Activity() {
                     if (result.first != null) {
                         if (liveView == null) {
                             addMessage(
-                                "J.A.R.V.I.S.",
+                                "Molly",
                                 answer,
                                 false
                             )
