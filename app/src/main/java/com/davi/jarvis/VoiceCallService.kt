@@ -1,4 +1,3 @@
-
 package com.davi.jarvis
 
 import android.app.Notification
@@ -18,15 +17,24 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
+/**
+ * Serviço de reconhecimento de voz do modo de conversa da Molly.
+ *
+ * Este serviço não controla o TextToSpeech diretamente: a fala da Molly
+ * pertence à MainActivity. Quando detecta que o usuário começou a falar,
+ * envia ACTION_SPEECH_STARTED para a Activity interromper o áudio.
+ */
 class VoiceCallService : Service() {
 
     companion object {
         const val ACTION_START = "com.davi.jarvis.CALL_START"
         const val ACTION_RESUME = "com.davi.jarvis.CALL_RESUME"
+        const val ACTION_TTS_STARTED = "com.davi.jarvis.TTS_STARTED"
+        const val ACTION_SPEECH_STARTED = "com.davi.jarvis.USER_SPEECH_STARTED"
         const val ACTION_SPEECH_RESULT = "com.davi.jarvis.SPEECH_RESULT"
         const val EXTRA_TEXT = "recognized_text"
 
-        private const val CHANNEL_ID = "jarvis_call_channel"
+        private const val CHANNEL_ID = "molly_call_channel"
         private const val NOTIFICATION_ID = 2026
     }
 
@@ -35,6 +43,9 @@ class VoiceCallService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
     private var callActive = false
+    private var ttsActive = false
+    private var speechStartSent = false
+    private var receiverRegistered = false
 
     private val retryTask = Runnable {
         if (callActive && !listening) {
@@ -42,30 +53,45 @@ class VoiceCallService : Service() {
         }
     }
 
-    private val resumeReceiver = object : BroadcastReceiver() {
+    private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == ACTION_RESUME) {
-                scheduleRetry(500)
+            when (intent?.action) {
+                ACTION_TTS_STARTED -> {
+                    // A Molly começou a falar. Mantemos o reconhecimento
+                    // ativo para detectar quando o usuário quiser interromper.
+                    ttsActive = true
+                    scheduleRetry(250)
+                }
+
+                ACTION_RESUME -> {
+                    // A fala da Molly terminou normalmente.
+                    ttsActive = false
+                    scheduleRetry(250)
+                }
             }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-
         createNotificationChannel()
 
-        val filter = IntentFilter(ACTION_RESUME)
+        val filter = IntentFilter().apply {
+            addAction(ACTION_TTS_STARTED)
+            addAction(ACTION_RESUME)
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(
-                resumeReceiver,
+                controlReceiver,
                 filter,
                 Context.RECEIVER_NOT_EXPORTED
             )
         } else {
-            registerReceiver(resumeReceiver, filter)
+            @Suppress("DEPRECATION")
+            registerReceiver(controlReceiver, filter)
         }
+        receiverRegistered = true
     }
 
     override fun onStartCommand(
@@ -73,7 +99,6 @@ class VoiceCallService : Service() {
         flags: Int,
         startId: Int
     ): Int {
-
         callActive = true
 
         startForeground(
@@ -81,8 +106,7 @@ class VoiceCallService : Service() {
             createNotification()
         )
 
-        startRecognition()
-
+        scheduleRetry(150)
         return START_NOT_STICKY
     }
 
@@ -90,34 +114,59 @@ class VoiceCallService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Ligação com JARVIS",
+                "Ligação com Molly",
                 NotificationManager.IMPORTANCE_LOW
             )
-
-            val manager =
-                getSystemService(NotificationManager::class.java)
-
+            val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
     }
 
     private fun createNotification(): Notification {
-        return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("JARVIS em ligação")
-            .setContentText(
-                "Microfone ativo. Encerre a ligação pelo aplicativo."
-            )
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setOngoing(true)
-            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("Molly em ligação")
+                .setContentText("Microfone ativo. Encerre a ligação pelo aplicativo.")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setOngoing(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setContentTitle("Molly em ligação")
+                .setContentText("Microfone ativo. Encerre a ligação pelo aplicativo.")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setOngoing(true)
+                .build()
+        }
     }
 
     private fun scheduleRetry(delay: Long) {
+        if (!callActive) return
         handler.removeCallbacks(retryTask)
         handler.postDelayed(retryTask, delay)
     }
 
-    private fun startRecognition() {
+    private fun notifyUserStartedSpeaking() {
+        if (speechStartSent) return
+        speechStartSent = true
+
+        // A MainActivity receberá este aviso e chamará tts.stop().
+        val event = Intent(ACTION_SPEECH_STARTED).setPackage(packageName)
+        sendBroadcast(event)
+
+        // A partir daqui, a Molly já deve estar sendo interrompida.
+        ttsActive = false
+    }
+
+    private fun sendRecognizedPhrase(phrase: String) {
+        val resultIntent = Intent(ACTION_SPEECH_RESULT).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_TEXT, phrase)
+        }
+        sendBroadcast(resultIntent)
+    }
+        private fun startRecognition() {
         if (!callActive || listening) return
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -127,20 +176,24 @@ class VoiceCallService : Service() {
 
         try {
             recognizer?.destroy()
-
             recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechStartSent = false
 
             recognizer?.setRecognitionListener(
                 object : RecognitionListener {
-
                     override fun onReadyForSpeech(params: Bundle?) {
                         listening = true
                     }
 
-                    override fun onBeginningOfSpeech() {}
+                    override fun onBeginningOfSpeech() {
+                        // Se a Molly estiver falando, este evento sinaliza
+                        // que o usuário quer assumir a conversa.
+                        if (ttsActive) {
+                            notifyUserStartedSpeaking()
+                        }
+                    }
 
                     override fun onRmsChanged(rmsdB: Float) {}
-
                     override fun onBufferReceived(buffer: ByteArray?) {}
 
                     override fun onEndOfSpeech() {
@@ -149,7 +202,12 @@ class VoiceCallService : Service() {
 
                     override fun onError(error: Int) {
                         listening = false
-                        scheduleRetry(1200)
+                        recognizer?.destroy()
+                        recognizer = null
+
+                        // Durante a fala da Molly, tenta reabrir a escuta
+                        // rapidamente caso o reconhecimento tenha falhado.
+                        scheduleRetry(if (ttsActive) 450 else 1100)
                     }
 
                     override fun onResults(results: Bundle?) {
@@ -158,31 +216,23 @@ class VoiceCallService : Service() {
                         val matches = results?.getStringArrayList(
                             SpeechRecognizer.RESULTS_RECOGNITION
                         )
-
                         val phrase = matches?.firstOrNull()?.trim()
 
                         if (!phrase.isNullOrBlank()) {
-                            val resultIntent = Intent(
-                                ACTION_SPEECH_RESULT
-                            ).apply {
-                                setPackage(packageName)
-                                putExtra(EXTRA_TEXT, phrase)
-                            }
-
-                            sendBroadcast(resultIntent)
+                            sendRecognizedPhrase(phrase)
+                            // A MainActivity processará a frase e avisará
+                            // quando a Molly começar a responder por voz.
                         } else {
-                            scheduleRetry(700)
+                            scheduleRetry(if (ttsActive) 450 else 700)
                         }
                     }
 
-                    override fun onPartialResults(
-                        partialResults: Bundle?
-                    ) {}
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        // O resultado final é usado para evitar enviar
+                        // a mesma frase várias vezes.
+                    }
 
-                    override fun onEvent(
-                        eventType: Int,
-                        params: Bundle?
-                    ) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
                 }
             )
 
@@ -193,16 +243,10 @@ class VoiceCallService : Service() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    "pt-BR"
-                )
-
-                putExtra(
-                    RecognizerIntent.EXTRA_PARTIAL_RESULTS,
-                    false
-                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
 
             listening = true
@@ -210,29 +254,43 @@ class VoiceCallService : Service() {
 
         } catch (error: Exception) {
             listening = false
+            recognizer?.destroy()
+            recognizer = null
             scheduleRetry(1500)
         }
     }
 
     override fun onDestroy() {
         callActive = false
+        ttsActive = false
 
         handler.removeCallbacksAndMessages(null)
 
-        unregisterReceiver(resumeReceiver)
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(controlReceiver)
+            } catch (_: Exception) {
+            }
+            receiverRegistered = false
+        }
 
-        recognizer?.cancel()
-        recognizer?.destroy()
+        try {
+            recognizer?.cancel()
+            recognizer?.destroy()
+        } catch (_: Exception) {
+        }
         recognizer = null
-
         listening = false
 
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
 
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
-    }
+    override fun onBind(intent: Intent?): IBinder? = null
 }
