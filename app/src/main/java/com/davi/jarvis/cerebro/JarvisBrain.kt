@@ -7,7 +7,6 @@ class JarvisBrain {
 
     enum class TipoAcao {
         CONVERSAR,
-        PESQUISAR_GOOGLE,
         ABRIR_CHROME,
         ABRIR_LINK
     }
@@ -65,7 +64,7 @@ class JarvisBrain {
                 ""
             )
         }
-
+        
         // -----------------------------------------
         // 2. ABRIR LINK
         // -----------------------------------------
@@ -108,72 +107,19 @@ class JarvisBrain {
         }
 
         // -----------------------------------------
-        // 3. PESQUISA EXPLÍCITA
-        // -----------------------------------------
-
-        val comandosPesquisa = listOf(
-            "pesquise no google",
-            "pesquisar no google",
-            "procure no google",
-            "procurar no google",
-            "busque no google",
-            "buscar no google",
-            "pesquise na internet",
-            "pesquisar na internet",
-            "procure na internet",
-            "procurar na internet",
-            "busque na internet",
-            "buscar na internet",
-            "pesquise sobre",
-            "pesquisar sobre",
-            "procure sobre",
-            "pesquisa sobre",
-            "busque sobre",
-            "faça uma pesquisa sobre",
-            "faca uma pesquisa sobre",
-            "encontre informações sobre",
-            "encontre informacoes sobre"
-        )
-
-        val comandoEncontrado = comandosPesquisa
-            .sortedByDescending { it.length }
-            .firstOrNull { comando ->
-                inferior == comando ||
-                inferior.startsWith("$comando ") ||
-                inferior.startsWith("$comando:")
-            }
-
-        if (comandoEncontrado != null) {
-
-            val consulta = texto
-                .drop(comandoEncontrado.length)
-                .trim()
-                .trimStart(':', '-', ' ')
-
-            if (consulta.isNotBlank()) {
-                return Resultado(
-                    TipoAcao.PESQUISAR_GOOGLE,
-                    consulta
-                )
-            }
-        }
-
-        // -----------------------------------------
-        // 4. CONVERSA NORMAL
+        // 3. CONVERSA NORMAL
         // -----------------------------------------
 
         /*
-         * Perguntas como:
+         * Todas as mensagens que não forem comandos
+         * para abrir o navegador ou links seguem
+         * para o cérebro principal da Molly.
          *
-         * "Quanto está o dólar?"
-         * "Quem ganhou o jogo ontem?"
-         * "Como está o clima?"
+         * Não existe mais comando de pesquisa Google
+         * neste arquivo.
          *
-         * Não devem depender de comandos fixos.
-         *
-         * Elas seguem para o Gemini, que recebe
-         * a ferramenta Google Search no MainActivity
-         * e decide se precisa pesquisar.
+         * O Gemini continua responsável por responder
+         * às perguntas através do MainActivity.
          */
 
         return Resultado(
