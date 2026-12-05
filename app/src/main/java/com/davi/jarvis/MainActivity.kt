@@ -1,4 +1,5 @@
 
+ 
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -122,7 +123,8 @@ class SphereView(context: Context) : View(context) {
 class MainActivity : Activity() {
 
     private val jarvisBrain = JarvisBrain()
-private lateinit var mollyInterface: MollyInterface
+    private lateinit var mollyInterface: MollyInterface
+
     // Agora a esfera principal é a versão 3D.
     private lateinit var sphere: Sphere3DView
 
@@ -250,15 +252,15 @@ private lateinit var mollyInterface: MollyInterface
                         resumeCallListening()
                     }
 
-                                       ask(phrase)
+                    ask(phrase)
                 }
             }
         }
     }
 
     private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt() 
-        
+        (value * resources.displayMetrics.density).toInt()
+
 
     /*
      * CONEXÃO DO SISTEMA DE SENTIMENTOS
@@ -464,507 +466,73 @@ private lateinit var mollyInterface: MollyInterface
 
     private fun buildInterface() {
 
-        val match = ViewGroup.LayoutParams.MATCH_PARENT
-        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
-
-            setPadding(
-                dp(14),
-                dp(8),
-                dp(14),
-                dp(8)
-            )
-        }
-
-        // CABEÇALHO
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-
-            setPadding(
-                dp(3),
-                dp(5),
-                dp(3),
-                dp(8)
-            )
-        }
-
-        val titleColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        titleColumn.addView(
-            label("Molly", 25f, CYAN, true)
-        )
-
-        titleColumn.addView(
-            label(
-                "SUA ASSISTENTE INTELIGENTE",
-                9f,
-                MUTED,
-                true
-            )
-        )
-
-        header.addView(
-            titleColumn,
-            LinearLayout.LayoutParams(0, wrap, 1f)
-        )
-
-        val online = label(
-            "● ONLINE",
-            10f,
-            CYAN,
-            true
-        ).apply {
-            background = rounded(
-                Color.rgb(10, 43, 61),
-                20,
-                Color.rgb(35, 130, 165)
-            )
-
-            setPadding(
-                dp(10),
-                dp(7),
-                dp(10),
-                dp(7)
-            )
-        }
-
-        header.addView(online)
-
-        // CONFIGURAÇÕES NO CABEÇALHO
-        val configButton = styledButton(
-            "⚙",
-            Color.rgb(15, 37, 55)
-        ).apply {
-            setTextColor(CYAN)
-        }
-
-        configButton.setOnClickListener {
-            settingsPanel.visibility =
-                if (settingsPanel.visibility == View.VISIBLE) {
-                    View.GONE
-                } else {
-                    View.VISIBLE
-                }
-
-            groqModelInput.setText(groqModel())
-        }
-
-        header.addView(
-            configButton,
-            LinearLayout.LayoutParams(dp(48), dp(44)).apply {
-                marginStart = dp(8)
-            }
-        )
-
-        root.addView(header)
-
-        // ESFERA 3D COMPACTA
-        val spherePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-
-            background = rounded(
-                Color.rgb(7, 20, 38),
-                23,
-                Color.rgb(24, 103, 139)
-            )
-
-            setPadding(
-                dp(10),
-                dp(5),
-                dp(10),
-                dp(5)
-            )
-        }
-
-        val coreLabel = label(
-            "NÚCLEO HOLOGRÁFICO",
-            9f,
-            CYAN,
-            true
-        ).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.12f
-        }
-
-        spherePanel.addView(coreLabel)
-
-        // AQUI É UTILIZADA A NOVA ESFERA OPENGL 3D.
-        sphere = Sphere3DView(this)
-
-        spherePanel.addView(
-            sphere,
-            LinearLayout.LayoutParams(match, dp(130))
-        )
-
-        val coreStatus = label(
-            "MOLLY • SISTEMA ATIVO",
-            9f,
-            MUTED,
-            true
-        ).apply {
-            gravity = Gravity.CENTER
-        }
-
-        spherePanel.addView(coreStatus)
-
-        root.addView(
-            spherePanel,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(5)
-            }
-        )
-
-        // STATUS
-        status = label(
-            if (hasKey()) {
-                "Estou pronta para conversar com você."
-            } else {
-                "Configure uma chave de IA para começar."
-            },
-            11f,
-            MUTED
-        ).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-
-            setPadding(
-                dp(3),
-                dp(3),
-                dp(3),
-                dp(5)
-            )
-        }
-
-        root.addView(status)
-
-        // CABEÇALHO DA CONVERSA
-        val chatHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-
-            setPadding(
-                dp(3),
-                dp(5),
-                dp(3),
-                dp(7)
-            )
-        }
-
-        chatHeader.addView(
-            label("CONVERSA", 10f, CYAN, true),
-            LinearLayout.LayoutParams(0, wrap, 1f)
-        )
-
-        chatHeader.addView(
-            label("MOLLY AI", 9f, MUTED, true)
-        )
-
-        root.addView(chatHeader)
-
-        // ÁREA PRINCIPAL DO CHAT
-        chatScroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-
-            background = rounded(
-                Color.rgb(7, 15, 29),
-                19,
-                Color.rgb(22, 53, 78)
-            )
-
-            setPadding(
-                dp(10),
-                dp(10),
-                dp(10),
-                dp(10)
-            )
-        }
-
-        chatArea = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val welcome = label(
-            "Molly\nOlá! Estou pronta para ajudar. O que vamos fazer hoje?",
-            13f,
-            WHITE
-        ).apply {
-            setLineSpacing(dp(3).toFloat(), 1f)
-
-            setPadding(
-                dp(14),
-                dp(12),
-                dp(14),
-                dp(12)
-            )
-
-            background = rounded(
-                Color.rgb(13, 31, 51),
-                16,
-                Color.rgb(25, 82, 112)
-            )
-        }
-
-        chatArea.addView(
-            welcome,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(8)
-            }
-        )
-
-        chatScroll.addView(chatArea)
-
-        root.addView(
-            chatScroll,
-            LinearLayout.LayoutParams(match, 0, 1f).apply {
-                bottomMargin = dp(8)
-            }
-        )
-
-        // CONFIGURAÇÕES: GEMINI, GROQ E OBSIDIAN
-        settingsPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-
-            background = rounded(
-                Color.rgb(10, 25, 43),
-                19,
-                Color.rgb(40, 145, 180)
-            )
-
-            setPadding(
-                dp(12),
-                dp(12),
-                dp(12),
-                dp(12)
-            )
-        }
-
-        settingsPanel.addView(
-            label(
-                "CONFIGURAÇÕES DA MOLLY",
-                13f,
-                CYAN,
-                true
-            )
-        )
-
-        geminiInput = field(
-            "Chave do Gemini (vazio = manter)",
-            true
-        )
-
-        groqInput = field(
-            "Chave da Groq (vazio = manter)",
-            true
-        )
-
-        groqModelInput = field(
-            "Modelo da Groq",
-            false
-        )
-
-        groqModelInput.setText(groqModel())
-
-        for (input in listOf(
-            geminiInput,
-            groqInput,
-            groqModelInput
-        )) {
-            settingsPanel.addView(
-                input,
-                LinearLayout.LayoutParams(match, wrap).apply {
-                    topMargin = dp(8)
+        mollyInterface = MollyInterface(
+            activity = this,
+            actions = MollyInterface.Actions(
+                hasKey = {
+                    hasKey()
+                },
+                currentGroqModel = {
+                    groqModel()
+                },
+                saveKeys = {
+                    saveKeys()
+                },
+                pickVault = {
+                    pickVault()
+                },
+                pickPhoto = {
+                    openPhotoPicker()
+                },
+                manualListen = {
+                    manualListen()
+                },
+                sendMessage = {
+                    sendTyped()
+                },
+                toggleCallMode = {
+                    toggleCallMode()
                 }
             )
-        }
-
-        val saveKeysButton = styledButton(
-            "SALVAR CONFIGURAÇÕES"
         )
 
-        saveKeysButton.setOnClickListener {
-            saveKeys()
-        }
-
-        settingsPanel.addView(
-            saveKeysButton,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(8)
-            }
+        setContentView(
+            mollyInterface.createView()
         )
 
-        val pickButton = styledButton(
-            "CONECTAR OBSIDIAN",
-            Color.rgb(75, 170, 205)
+        // Mantém os componentes acessíveis pelo MainActivity.
+        sphere = mollyInterface.sphere
+        status = mollyInterface.status
+
+        geminiInput = mollyInterface.geminiInput
+        groqInput = mollyInterface.groqInput
+        groqModelInput = mollyInterface.groqModelInput
+
+        msgInput = mollyInterface.msgInput
+        callButton = mollyInterface.callButton
+        micButton = mollyInterface.micButton
+
+        settingsPanel = mollyInterface.settingsPanel
+        chatArea = mollyInterface.chatArea
+        chatScroll = mollyInterface.chatScroll
+    }
+
+    private fun openPhotoPicker() {
+
+        val intent = Intent(
+            Intent.ACTION_OPEN_DOCUMENT
         )
 
-        pickButton.setOnClickListener {
-            pickVault()
-        }
+        intent.type = "image/*"
 
-        settingsPanel.addView(
-            pickButton,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(8)
-            }
+        intent.addCategory(
+            Intent.CATEGORY_OPENABLE
         )
 
-        root.addView(
-            settingsPanel,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(7)
-            }
+        startActivityForResult(
+            intent,
+            1001
         )
-
-        // CAMPO DE MENSAGEM
-        val inputPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-
-            background = rounded(
-                Color.rgb(11, 27, 46),
-                19,
-                Color.rgb(35, 115, 150)
-            )
-
-            setPadding(
-                dp(6),
-                dp(4),
-                dp(6),
-                dp(4)
-            )
-        }
-
-        msgInput = EditText(this).apply {
-            hint = "Converse com a Molly..."
-            setHintTextColor(MUTED)
-            setTextColor(WHITE)
-            textSize = 14f
-            maxLines = 3
-
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-
-            setPadding(
-                dp(10),
-                dp(8),
-                dp(8),
-                dp(8)
-            )
-
-            background = null
-        }
-
-        inputPanel.addView(
-            msgInput,
-            LinearLayout.LayoutParams(0, wrap, 1f)
-        )
-
-        // ANEXAR FOTO
-        val photoButton = styledButton(
-            "＋",
-            Color.rgb(16, 48, 70)
-        ).apply {
-            setTextColor(CYAN)
-            contentDescription = "Selecionar foto"
-        }
-
-        photoButton.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-
-            intent.type = "image/*"
-            intent.addCategory(Intent.CATEGORY_OPENABLE)
-
-            startActivityForResult(intent, 1001)
-        }
-
-        inputPanel.addView(
-            photoButton,
-            LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                marginStart = dp(3)
-            }
-        )
-
-        // MICROFONE
-        micButton = styledButton("MIC")
-
-        micButton.setOnClickListener {
-            manualListen()
-        }
-
-        inputPanel.addView(
-            micButton,
-            LinearLayout.LayoutParams(dp(58), dp(44)).apply {
-                marginStart = dp(3)
-            }
-        )
-
-        // ENVIAR
-        val sendButton = styledButton("➤")
-
-        sendButton.setOnClickListener {
-            sendTyped()
-        }
-
-        inputPanel.addView(
-            sendButton,
-            LinearLayout.LayoutParams(dp(46), dp(44)).apply {
-                marginStart = dp(3)
-            }
-        )
-
-        root.addView(
-            inputPanel,
-            LinearLayout.LayoutParams(match, wrap)
-        )
-
-        // MODO DE VOZ
-        callButton = styledButton(
-            "INICIAR MODO DE VOZ",
-            Color.rgb(16, 65, 91)
-        ).apply {
-            setTextColor(WHITE)
-        }
-
-        callButton.setOnClickListener {
-            toggleCallMode()
-        }
-
-        root.addView(
-            callButton,
-            LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(6)
-            }
-        )
-
-        // RODAPÉ
-        val footer = label(
-            "GEMINI  •  GROQ  •  OBSIDIAN",
-            8f,
-            MUTED,
-            true
-        ).apply {
-            gravity = Gravity.CENTER
-
-            setPadding(
-                0,
-                dp(5),
-                0,
-                0
-            )
-        }
-
-        root.addView(footer)
-
-        setContentView(root)
     }
 
     private fun addMessage(
@@ -2758,6 +2326,1085 @@ private lateinit var mollyInterface: MollyInterface
 
         }.start()
     }
+}
+
+    private fun saveMemory(
+        question: String,
+        answer: String
+    ) {
+
+        val tree = memUri() ?: return
+
+        try {
+
+            val children =
+                DocumentsContract.buildChildDocumentsUriUsingTree(
+                    tree,
+                    DocumentsContract.getTreeDocumentId(tree)
+                )
+
+            val cursor = contentResolver.query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                ),
+                null,
+                null,
+                null
+            )
+
+            var target: Uri? = null
+
+            cursor?.use {
+
+                while (it.moveToNext()) {
+
+                    if (it.getString(1) == "Jarvis-Memoria.md") {
+
+                        target =
+                            DocumentsContract.buildDocumentUriUsingTree(
+                                tree,
+                                it.getString(0)
+                            )
+
+                        break
+                    }
+                }
+            }
+
+            if (target == null) {
+
+                target = DocumentsContract.createDocument(
+                    contentResolver,
+                    tree,
+                    "text/markdown",
+                    "Jarvis-Memoria.md"
+                )
+            }
+
+            val u = target ?: return
+
+            val old = contentResolver.openInputStream(u)
+                ?.bufferedReader()
+                ?.use { it.readText() } ?: ""
+
+            val stamp = SimpleDateFormat(
+                "dd/MM/yyyy HH:mm",
+                Locale("pt", "BR")
+            ).format(Date())
+
+            val u1 = question.replace("\n", " ")
+            val r1 = answer.replace("\n", " ")
+
+            val line =
+                "\n\n## $stamp\nDavi: $u1\nMolly: $r1\n"
+
+            contentResolver.openOutputStream(u, "wt")?.use {
+                it.write((old + line).toByteArray())
+            }
+
+        } catch (e: Exception) {
+        }
+    }
+
+    // ---------- HISTÓRICO E CONEXÕES ----------
+
+    private fun addTurn(
+        role: String,
+        text: String
+    ) {
+
+        val safeText = text.take(2500)
+        val part = JSONObject().put("text", safeText)
+
+        history.put(
+            JSONObject()
+                .put("role", role)
+                .put("parts", JSONArray().put(part))
+        )
+
+        // Mantém no máximo 12 mensagens recentes.
+        while (history.length() > 12) {
+            history.remove(0)
+        }
+
+        // Evita que o histórico inteiro fique muito grande.
+        var totalChars = 0
+
+        for (i in history.length() - 1 downTo 0) {
+
+            val item = history.optJSONObject(i) ?: continue
+            val parts = item.optJSONArray("parts") ?: continue
+            val partText = parts.optJSONObject(0)?.optString("text") ?: ""
+
+            totalChars += partText.length
+
+            if (totalChars > 9000) {
+                history.remove(i)
+            }
+        }
+
+        // O histórico deve começar com uma mensagem do usuário.
+        while (
+            history.length() > 0 &&
+            history.optJSONObject(0)?.optString("role") == "model"
+        ) {
+            history.remove(0)
+        }
+    }
+
+    private fun post(
+        urlText: String,
+        headers: Map<String, String>,
+        body: JSONObject,
+        requestId: Int
+    ): Pair<Int, String> {
+
+        val connection =
+            URL(urlText).openConnection() as HttpURLConnection
+
+        if (!attachConnection(requestId, connection)) {
+            return Pair(0, "Solicitação interrompida.")
+        }
+
+        try {
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 150000
+            connection.readTimeout = 180000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            for ((key, value) in headers) {
+                connection.setRequestProperty(key, value)
+            }
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            if (!isRequestActive(requestId)) {
+                return Pair(0, "Solicitação interrompida.")
+            }
+
+            val code = connection.responseCode
+
+            val stream = if (code in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val response = stream?.bufferedReader()?.use {
+                it.readText()
+            } ?: ""
+
+            if (!isRequestActive(requestId)) {
+                return Pair(0, "Solicitação interrompida.")
+            }
+
+            return Pair(code, response)
+
+        } finally {
+
+            clearConnection(connection)
+            connection.disconnect()
+        }
+    }
+
+    private fun errMsg(txt: String): String {
+
+        return try {
+
+            val json = JSONObject(txt)
+            val error = json.optJSONObject("error")
+
+            error?.optString("message")
+                ?.takeIf { it.isNotBlank() }
+                ?: txt.take(250)
+
+        } catch (e: Exception) {
+
+            txt.take(250)
+        }
+    }
+
+    // ---------- GEMINI ----------
+
+    private fun streamGemini(
+        sys: String,
+        usarPesquisaGoogle: Boolean = false,
+        requestId: Int,
+        onChunk: (String) -> Unit
+    ): Pair<String?, String> {
+
+        val key = geminiKey()
+
+        if (key.isBlank()) {
+            return Pair(null, "Chave do Gemini não configurada.")
+        }
+
+        var connection: HttpURLConnection? = null
+
+        val answer = StringBuilder()
+        val fontes = linkedMapOf<String, String>()
+
+        try {
+
+            if (!isRequestActive(requestId)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            val contents = JSONArray()
+
+            for (i in 0 until history.length()) {
+
+                val item = history.optJSONObject(i) ?: continue
+                val role = item.optString("role")
+
+                if (role != "user" && role != "model") continue
+
+                val parts = item.optJSONArray("parts") ?: continue
+
+                contents.put(
+                    JSONObject()
+                        .put("role", role)
+                        .put("parts", parts)
+                )
+            }
+
+            val body = JSONObject()
+                .put(
+                    "system_instruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put("text", sys)
+                        )
+                    )
+                )
+                .put("contents", contents)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.7)
+                        .put(
+                            "maxOutputTokens",
+                            if (usarPesquisaGoogle) 600 else 256
+                        )
+                        .put(
+                            "thinkingConfig",
+                            JSONObject().put("thinkingBudget", 0)
+                        )
+                )
+
+            /*
+             * Quando a pesquisa está ativada, o Gemini recebe
+             * a ferramenta Google Search e decide se deve utilizá-la.
+             */
+            if (usarPesquisaGoogle) {
+
+                body.put(
+                    "tools",
+                    JSONArray().put(
+                        JSONObject().put(
+                            "google_search",
+                            JSONObject()
+                        )
+                    )
+                )
+            }
+
+            connection = URL(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
+            ).openConnection() as HttpURLConnection
+
+            if (!attachConnection(requestId, connection)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 150000
+            connection.readTimeout = 30000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            connection.setRequestProperty("x-goog-api-key", key)
+
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            if (!isRequestActive(requestId)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            val code = connection.responseCode
+
+            if (code !in 200..299) {
+
+                val err = connection.errorStream
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+
+                return Pair(
+                    null,
+                    "Gemini HTTP $code: ${errMsg(err)}"
+                )
+            }
+
+            connection.inputStream.bufferedReader().use { reader ->
+
+                while (true) {
+
+                    if (!isRequestActive(requestId)) break
+
+                    val line = reader.readLine() ?: break
+
+                    if (!line.startsWith("data:")) continue
+
+                    val data = line.removePrefix("data:").trim()
+
+                    if (data.isEmpty()) continue
+
+                    val candidate = JSONObject(data)
+                        .optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?: continue
+
+                    val chunks = candidate
+                        .optJSONObject("groundingMetadata")
+                        ?.optJSONArray("groundingChunks")
+
+                    if (chunks != null) {
+
+                        for (i in 0 until chunks.length()) {
+
+                            val web = chunks.optJSONObject(i)
+                                ?.optJSONObject("web") ?: continue
+
+                            val uri = web.optString("uri")
+                            val title = web.optString("title")
+
+                            if (
+                                uri.startsWith("https://") ||
+                                uri.startsWith("http://")
+                            ) {
+
+                                fontes[uri] = title.ifBlank {
+                                    "Fonte"
+                                }
+                            }
+                        }
+                    }
+
+                    val parts = candidate
+                        .optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?: continue
+
+                    for (i in 0 until parts.length()) {
+
+                        answer.append(
+                            parts.optJSONObject(i)?.optString("text") ?: ""
+                        )
+                    }
+
+                    if (isRequestActive(requestId)) {
+                        onChunk(answer.toString())
+                    }
+                }
+            }
+
+            if (!isRequestActive(requestId)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            val texto = answer.toString().trim()
+
+            if (texto.isBlank()) {
+                return Pair(null, "Gemini retornou uma resposta vazia.")
+            }
+
+            val respostaFinal = buildString {
+
+                append(texto)
+
+                if (usarPesquisaGoogle && fontes.isNotEmpty()) {
+
+                    append("\n\nFontes consultadas:\n")
+
+                    fontes.entries.take(5).forEachIndexed { index, fonte ->
+
+                        append(
+                            "${index + 1}. ${fonte.value}: ${fonte.key}\n"
+                        )
+                    }
+                }
+            }
+
+            return Pair(respostaFinal, "")
+
+        } catch (e: Exception) {
+
+            if (!isRequestActive(requestId)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            val partial = answer.toString().trim()
+
+            if (partial.isNotBlank()) {
+                return Pair(partial, "")
+            }
+
+            return Pair(
+                null,
+                "Gemini: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
+            )
+
+        } finally {
+
+            if (connection != null) {
+
+                clearConnection(connection)
+                connection.disconnect()
+            }
+        }
+    }
+
+    // ---------- GROQ ----------
+
+    private fun callGroq(
+        sys: String,
+        requestId: Int
+    ): Pair<String?, String> {
+
+        val key = groqKey()
+
+        if (key.isBlank()) {
+            return Pair(null, "Chave da Groq não configurada.")
+        }
+
+        return try {
+
+            val messages = JSONArray()
+
+            messages.put(
+                JSONObject()
+                    .put("role", "system")
+                    .put("content", sys)
+            )
+
+            for (i in 0 until history.length()) {
+
+                val item = history.optJSONObject(i) ?: continue
+                val role = item.optString("role")
+
+                if (role != "user" && role != "model") continue
+
+                val parts = item.optJSONArray("parts") ?: continue
+                val content = StringBuilder()
+
+                for (j in 0 until parts.length()) {
+
+                    val part = parts.optJSONObject(j) ?: continue
+                    content.append(part.optString("text"))
+                }
+
+                val groqRole = if (role == "model") {
+                    "assistant"
+                } else {
+                    "user"
+                }
+
+                messages.put(
+                    JSONObject()
+                        .put("role", groqRole)
+                        .put("content", content.toString())
+                )
+            }
+
+            val body = JSONObject()
+                .put("model", groqModel())
+                .put("messages", messages)
+                .put("temperature", 0.7)
+                .put("max_tokens", 500)
+
+            val result = post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                mapOf("Authorization" to "Bearer $key"),
+                body,
+                requestId
+            )
+
+            if (!isRequestActive(requestId)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            val code = result.first
+            val response = result.second
+
+            if (code !in 200..299) {
+
+                return Pair(
+                    null,
+                    "Groq HTTP $code: ${errMsg(response)}"
+                )
+            }
+
+            val json = JSONObject(response)
+
+            val choices = json.optJSONArray("choices")
+                ?: return Pair(null, "Groq não retornou opções.")
+
+            val answer = choices
+                .optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                ?.trim()
+
+            if (answer.isNullOrBlank()) {
+
+                Pair(null, "Groq retornou uma resposta vazia.")
+
+            } else {
+
+                Pair(answer, "")
+            }
+
+        } catch (e: Exception) {
+
+            if (!isRequestActive(requestId)) {
+
+                Pair(null, "Solicitação interrompida.")
+
+            } else {
+
+                Pair(
+                    null,
+                    "Groq: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
+                )
+            }
+        }
+    }
+
+    // ---------- PESQUISA COM GOOGLE ----------
+
+    private fun pesquisarComGoogle(
+        consulta: String,
+        mensagemOriginal: String
+    ) {
+
+        if (busy) {
+
+            status.text = "Aguarde, estou respondendo."
+            resumeCallListening()
+
+            return
+        }
+
+        if (geminiKey().isBlank()) {
+
+            addMessage(
+                "Molly",
+                "A pesquisa inteligente precisa de uma chave do Gemini configurada.",
+                false
+            )
+
+            resumeCallListening()
+            return
+        }
+
+        val requestId = beginRequest()
+
+        busy = true
+        status.text = "Pesquisando na internet..."
+
+        addMessage("VOCÊ", mensagemOriginal, true)
+
+        addTurn(
+            "user",
+            "Pesquise na internet: $consulta"
+        )
+
+        Thread {
+
+            try {
+
+                val memoria = readMemory().takeLast(3000)
+
+                /*
+                 * Os sentimentos também são conectados
+                 * às perguntas que envolvem pesquisa.
+                 */
+                val instrucao =
+                    emotionalSystemPrompt(mensagemOriginal) +
+                    "\nPesquise usando o Google Search. " +
+                    "Analise os resultados, responda em português do Brasil, " +
+                    "resuma as informações e não invente fontes. " +
+                    "Quando houver fontes disponíveis, apresente seus links." +
+                    if (memoria.isNotBlank()) {
+                        "\n\nMemória relevante:\n$memoria"
+                    } else {
+                        ""
+                    }
+
+                var liveView: TextView? = null
+
+                val resultado = streamGemini(
+                    instrucao,
+                    usarPesquisaGoogle = true,
+                    requestId = requestId
+                ) { parcial ->
+
+                    runOnUiThread {
+
+                        if (!isRequestActive(requestId)) {
+                            return@runOnUiThread
+                        }
+
+                        if (liveView == null) {
+
+                            addMessage(
+                                "Molly",
+                                parcial,
+                                false
+                            )
+
+                            val bubble = chatArea.getChildAt(
+                                chatArea.childCount - 1
+                            ) as? LinearLayout
+
+                            liveView =
+                                bubble?.getChildAt(1) as? TextView
+
+                        } else {
+
+                            liveView?.text = parcial
+                        }
+
+                        chatScroll.post {
+                            chatScroll.fullScroll(View.FOCUS_DOWN)
+                        }
+                    }
+                }
+
+                if (!isRequestActive(requestId)) {
+                    return@Thread
+                }
+
+                val resposta = resultado.first
+
+                if (resposta != null) {
+
+                    addTurn("model", resposta)
+                    saveMemory(mensagemOriginal, resposta)
+                }
+
+                runOnUiThread {
+
+                    if (!isRequestActive(requestId)) {
+                        return@runOnUiThread
+                    }
+
+                    busy = false
+
+                    if (resposta != null) {
+
+                        if (liveView == null) {
+
+                            addMessage(
+                                "Molly",
+                                resposta,
+                                false
+                            )
+
+                        } else {
+
+                            liveView?.text = resposta
+                        }
+
+                        status.text = "Pesquisa concluída."
+
+                        speak(
+                            resposta.substringBefore(
+                                "\n\nFontes consultadas:"
+                            )
+                        )
+
+                    } else {
+
+                        addMessage(
+                            "SISTEMA",
+                            "Não consegui pesquisar: ${resultado.second}",
+                            false
+                        )
+
+                        status.text = "Falha na pesquisa."
+
+                        resumeCallListening()
+                    }
+                }
+
+            } catch (e: Exception) {
+
+                runOnUiThread {
+
+                    if (!isRequestActive(requestId)) {
+                        return@runOnUiThread
+                    }
+
+                    busy = false
+                    status.text = "Erro na pesquisa."
+
+                    addMessage(
+                        "SISTEMA",
+                        "Erro: ${e.message ?: e.javaClass.simpleName}",
+                        false
+                    )
+
+                    resumeCallListening()
+                }
+            }
+
+        }.start()
+    }
+
+    // ---------- PROCESSAMENTO DAS MENSAGENS ----------
+
+    private fun ask(text: String) {
+
+        if (busy) {
+
+            status.text = "Aguarde, estou respondendo."
+            resumeCallListening()
+
+            return
+        }
+
+        // O cérebro continua identificando ações diretas.
+        val comando = jarvisBrain.interpretar(text)
+
+        when (comando.tipo) {
+
+            JarvisBrain.TipoAcao.ABRIR_CHROME -> {
+
+                addMessage("VOCÊ", text, true)
+
+                abrirChrome()
+
+                addMessage(
+                    "Molly",
+                    "Abrindo o navegador.",
+                    false
+                )
+
+                status.text = "Comando executado."
+
+                resumeCallListening()
+                return
+            }
+
+            JarvisBrain.TipoAcao.PESQUISAR_GOOGLE -> {
+
+                pesquisarComGoogle(
+                    comando.conteudo,
+                    text
+                )
+
+                return
+            }
+
+            JarvisBrain.TipoAcao.ABRIR_LINK -> {
+
+                addMessage("VOCÊ", text, true)
+
+                try {
+
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse(comando.conteudo)
+                    )
+
+                    startActivity(intent)
+
+                    addMessage(
+                        "Molly",
+                        "Abrindo o link.",
+                        false
+                    )
+
+                    status.text = "Link aberto."
+
+                } catch (e: Exception) {
+
+                    addMessage(
+                        "Molly",
+                        "Não consegui abrir esse link.",
+                        false
+                    )
+
+                    status.text = "Falha ao abrir o link."
+                }
+
+                resumeCallListening()
+                return
+            }
+
+            JarvisBrain.TipoAcao.CONVERSAR -> {
+
+                // Continua para a inteligência artificial.
+                // O Gemini decide se precisa pesquisar.
+            }
+        }
+
+        if (!hasKey()) {
+
+            status.text = "Configure uma chave do Gemini ou da Groq."
+
+            addMessage(
+                "Molly",
+                "Preciso que você configure uma chave de API primeiro.",
+                false
+            )
+
+            resumeCallListening()
+            return
+        }
+
+        val requestId = beginRequest()
+
+        busy = true
+        status.text = "Processando sua mensagem..."
+
+        addMessage("VOCÊ", text, true)
+        addTurn("user", text)
+
+        Thread {
+
+            try {
+
+                val memory = readMemory().takeLast(3000)
+
+                /*
+                 * Os sentimentos são conectados
+                 * à conversa normal.
+                 */
+                val baseSystem = emotionalSystemPrompt(text)
+
+                val system = if (memory.isBlank()) {
+
+                    baseSystem
+
+                } else {
+
+                    baseSystem +
+                        "\n\nMemória de conversas anteriores. " +
+                        "Use somente quando for relevante:\n" +
+                        memory
+                }
+
+                var result = Pair<String?, String>(
+                    null,
+                    "Não foi possível obter resposta."
+                )
+
+                var liveView: TextView? = null
+
+                /*
+                 * PRIMEIRA TENTATIVA: GEMINI
+                 *
+                 * O Google Search fica disponível para o Gemini decidir
+                 * quando uma pergunta precisa de pesquisa.
+                 */
+                if (geminiKey().isNotBlank()) {
+
+                    result = streamGemini(
+                        system,
+                        usarPesquisaGoogle = true,
+                        requestId = requestId
+                    ) { partial ->
+
+                        runOnUiThread {
+
+                            if (!isRequestActive(requestId)) {
+                                return@runOnUiThread
+                            }
+
+                            if (liveView == null) {
+
+                                addMessage(
+                                    "Molly",
+                                    partial,
+                                    false
+                                )
+
+                                val bubble = chatArea.getChildAt(
+                                    chatArea.childCount - 1
+                                ) as? LinearLayout
+
+                                liveView =
+                                    bubble?.getChildAt(1) as? TextView
+
+                            } else {
+
+                                liveView?.text = partial
+                            }
+
+                            chatScroll.post {
+                                chatScroll.fullScroll(View.FOCUS_DOWN)
+                            }
+                        }
+                    }
+                }
+
+                if (!isRequestActive(requestId)) {
+                    return@Thread
+                }
+
+                /*
+                 * SEGUNDA TENTATIVA: GROQ
+                 *
+                 * A Groq recebe o mesmo system prompt emocional.
+                 */
+                if (
+                    result.first == null &&
+                    groqKey().isNotBlank()
+                ) {
+
+                    val geminiError = result.second
+
+                    val systemGroq = system +
+                        "\n\nNeste modo, você não tem acesso direto à pesquisa " +
+                        "ao vivo. Se a pergunta depender de informações atuais " +
+                        "que não estejam no histórico, explique que não conseguiu " +
+                        "confirmar esses dados. Nunca invente cotações, notícias, " +
+                        "clima, resultados esportivos ou acontecimentos recentes."
+
+                    val groqResult = callGroq(
+                        systemGroq,
+                        requestId
+                    )
+
+                    if (!isRequestActive(requestId)) {
+                        return@Thread
+                    }
+
+                    result = if (groqResult.first != null) {
+
+                        groqResult
+
+                    } else {
+
+                        Pair(
+                            null,
+                            "$geminiError | ${groqResult.second}"
+                        )
+                    }
+                }
+
+                if (!isRequestActive(requestId)) {
+                    return@Thread
+                }
+
+                val answer: String
+
+                if (result.first != null) {
+
+                    answer = result.first!!
+
+                    addTurn(
+                        "model",
+                        answer
+                    )
+
+                } else {
+
+                    answer =
+                        "Não consegui obter uma resposta. ${result.second}"
+                }
+
+                if (!isRequestActive(requestId)) {
+                    return@Thread
+                }
+
+                saveMemory(text, answer)
+
+                runOnUiThread {
+
+                    if (!isRequestActive(requestId)) {
+                        return@runOnUiThread
+                    }
+
+                    busy = false
+
+                    if (result.first != null) {
+
+                        if (liveView == null) {
+
+                            addMessage(
+                                "Molly",
+                                answer,
+                                false
+                            )
+
+                        } else {
+
+                            liveView?.text = answer
+                        }
+
+                        status.text = "Resposta recebida."
+
+                        speak(answer)
+
+                    } else {
+
+                        addMessage(
+                            "SISTEMA",
+                            answer,
+                            false
+                        )
+
+                        status.text =
+                            "Não foi possível completar o comando."
+
+                        resumeCallListening()
+                    }
+                }
+
+            } catch (e: Exception) {
+
+                runOnUiThread {
+
+                    if (!isRequestActive(requestId)) {
+                        return@runOnUiThread
+                    }
+
+                    busy = false
+
+                    status.text =
+                        "Erro ao processar o comando."
+
+                    addMessage(
+                        "SISTEMA",
+                        "Ocorreu um erro: ${e.message ?: e.javaClass.simpleName}",
+                        false
+                    )
+
+                    resumeCallListening()
+                }
+            }
+
+        }.start()
+    }
 
     // ---------- CICLO DE VIDA DA ESFERA 3D ----------
 
@@ -2806,3 +3453,4 @@ private lateinit var mollyInterface: MollyInterface
         super.onDestroy()
     }
 }
+
