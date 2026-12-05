@@ -1459,6 +1459,7 @@ class MainActivity : Activity() {
     private fun streamGemini(
         sys: String,
         usarPesquisaGoogle: Boolean = false,
+        pesquisaDiretaLeve: Boolean = false,
         requestId: Int,
         onChunk: (String) -> Unit
     ): Pair<String?, String> {
@@ -1482,20 +1483,42 @@ class MainActivity : Activity() {
 
             val contents = JSONArray()
 
-            for (i in 0 until history.length()) {
+            if (pesquisaDiretaLeve) {
 
-                val item = history.optJSONObject(i) ?: continue
-                val role = item.optString("role")
-
-                if (role != "user" && role != "model") continue
-
-                val parts = item.optJSONArray("parts") ?: continue
-
-                contents.put(
-                    JSONObject()
-                        .put("role", role)
-                        .put("parts", parts)
+                val ultimaMensagem = history.optJSONObject(
+                    history.length() - 1
                 )
+
+                val partes = ultimaMensagem?.optJSONArray("parts")
+
+                if (
+                    ultimaMensagem?.optString("role") == "user" &&
+                    partes != null
+                ) {
+                    contents.put(
+                        JSONObject()
+                            .put("role", "user")
+                            .put("parts", partes)
+                    )
+                }
+
+            } else {
+
+                for (i in 0 until history.length()) {
+
+                    val item = history.optJSONObject(i) ?: continue
+                    val role = item.optString("role")
+
+                    if (role != "user" && role != "model") continue
+
+                    val parts = item.optJSONArray("parts") ?: continue
+
+                    contents.put(
+                        JSONObject()
+                            .put("role", role)
+                            .put("parts", parts)
+                    )
+                }
             }
 
             val body = JSONObject()
@@ -1515,7 +1538,7 @@ class MainActivity : Activity() {
                         .put("temperature", 0.7)
                         .put(
                             "maxOutputTokens",
-                            if (usarPesquisaGoogle) 600 else 256
+                            if (pesquisaDiretaLeve) 256 else 800
                         )
                         .put(
                             "thinkingConfig",
@@ -1859,29 +1882,19 @@ class MainActivity : Activity() {
 
             try {
 
-                val memoria = readMemory().takeLast(3000)
-
-                /*
-                 * Os sentimentos também são conectados
-                 * às perguntas que envolvem pesquisa.
-                 */
                 val instrucao =
-                    emotionalSystemPrompt(mensagemOriginal) +
-                    "\nPesquise usando o Google Search. " +
-                    "Analise os resultados, responda em português do Brasil, " +
-                    "resuma as informações e não invente fontes. " +
-                    "Quando houver fontes disponíveis, apresente seus links." +
-                    if (memoria.isNotBlank()) {
-                        "\n\nMemória relevante:\n$memoria"
-                    } else {
-                        ""
-                    }
+                    "Você é Molly, assistente pessoal do Davi. " +
+                    "Pesquise usando o Google Search. " +
+                    "Responda em português do Brasil, de forma objetiva. " +
+                    "Não invente valores nem fontes. " +
+                    "Apresente os links das fontes quando disponíveis."
 
                 var liveView: TextView? = null
 
                 val resultado = streamGemini(
                     instrucao,
                     usarPesquisaGoogle = true,
+                    pesquisaDiretaLeve = true,
                     requestId = requestId
                 ) { parcial ->
 
@@ -2373,4 +2386,3 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 }
-
