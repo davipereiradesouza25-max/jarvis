@@ -7,15 +7,20 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
+import android.view.MotionEvent
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.nio.ShortBuffer
+import java.util.Random
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class Sphere3DView(context: Context) : GLSurfaceView(context) {
 
@@ -39,37 +44,154 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
         setZOrderMediaOverlay(true)
 
         setRenderer(sphereRenderer)
-
         renderMode = RENDERMODE_CONTINUOUSLY
+
+        isClickable = true
+    }
+
+    // Detecta o toque na esfera.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+
+        when (event.actionMasked) {
+
+            MotionEvent.ACTION_DOWN -> {
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                performClick()
+                return true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                return true
+            }
+        }
+
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+
+        queueEvent {
+            sphereRenderer.explode()
+        }
+
+        requestRender()
+        return true
     }
 
     private class SphereRenderer : GLSurfaceView.Renderer {
 
+        companion object {
+            private const val PARTICLE_COUNT = 260
+            private const val STRIDE = 5
+            private const val STRIDE_BYTES = STRIDE * 4
+
+            private const val BASE_RADIUS = 0.84f
+        }
+
         @Volatile
         var talking = false
 
+        private val random = Random()
+
+        // Posição original de cada bolinha.
+        private val basePositions =
+            FloatArray(PARTICLE_COUNT * 3)
+
+        // Posição atual.
+        private val positions =
+            FloatArray(PARTICLE_COUNT * 3)
+
+        // Velocidade de cada bolinha.
+        private val velocities =
+            FloatArray(PARTICLE_COUNT * 3)
+
+        // Brilho causado pelas colisões.
+        private val collisionGlow =
+            FloatArray(PARTICLE_COUNT)
+
+        private val phases =
+            FloatArray(PARTICLE_COUNT)
+
+        // Dados enviados para a GPU:
+        // X, Y, Z, brilho e tamanho.
+        private val particleData =
+            FloatArray(PARTICLE_COUNT * STRIDE)
+
+        private var particleBuffer: FloatBuffer? = null
+
         private var program = 0
-
-        private var positionBuffer: FloatBuffer? = null
-        private var normalBuffer: FloatBuffer? = null
-        private var indexBuffer: ShortBuffer? = null
-
-        private var indexCount = 0
 
         private val projection = FloatArray(16)
         private val model = FloatArray(16)
         private val mvp = FloatArray(16)
 
-        private var rotation = 0f
-        private val startTime = System.nanoTime()
-
         private var positionHandle = 0
-        private var normalHandle = 0
-
+        private var glowHandle = 0
+        private var sizeHandle = 0
         private var mvpHandle = 0
-        private var modelHandle = 0
-        private var timeHandle = 0
         private var talkingHandle = 0
+
+        private var rotation = 0f
+        private var elapsed = 0f
+        private var lastFrameTime = 0L
+
+        private var burstActive = false
+        private var burstAge = 0f
+
+        init {
+            createParticles()
+        }
+
+        // Distribui as bolinhas formando uma esfera.
+        private fun createParticles() {
+
+            val goldenAngle =
+                (PI * (3.0 - sqrt(5.0))).toFloat()
+
+            for (i in 0 until PARTICLE_COUNT) {
+
+                val y =
+                    1f - 2f * (i + 0.5f) / PARTICLE_COUNT
+
+                val radius =
+                    sqrt(1f - y * y)
+
+                val angle =
+                    goldenAngle * i
+
+                val variation =
+                    0.97f + random.nextFloat() * 0.06f
+
+                val sphereRadius =
+                    BASE_RADIUS * variation
+
+                val index = i * 3
+
+                val x =
+                    cos(angle) * radius * sphereRadius
+
+                val finalY =
+                    y * sphereRadius
+
+                val z =
+                    sin(angle) * radius * sphereRadius
+
+                basePositions[index] = x
+                basePositions[index + 1] = finalY
+                basePositions[index + 2] = z
+
+                positions[index] = x
+                positions[index + 1] = finalY
+                positions[index + 2] = z
+
+                phases[i] =
+                    random.nextFloat() * 6.28f
+            }
+        }
 
         override fun onSurfaceCreated(
             gl: GL10?,
@@ -80,13 +202,14 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
                 0f, 0f, 0f, 0f
             )
 
-            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
 
             GLES20.glEnable(GLES20.GL_BLEND)
 
+            // Brilho aditivo das partículas.
             GLES20.glBlendFunc(
                 GLES20.GL_SRC_ALPHA,
-                GLES20.GL_ONE_MINUS_SRC_ALPHA
+                GLES20.GL_ONE
             )
 
             program = createProgram(
@@ -97,24 +220,36 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
             if (program == 0) return
 
             positionHandle =
-                GLES20.glGetAttribLocation(program, "aPosition")
+                GLES20.glGetAttribLocation(
+                    program, "aPosition"
+                )
 
-            normalHandle =
-                GLES20.glGetAttribLocation(program, "aNormal")
+            glowHandle =
+                GLES20.glGetAttribLocation(
+                    program, "aGlow"
+                )
+
+            sizeHandle =
+                GLES20.glGetAttribLocation(
+                    program, "aSize"
+                )
 
             mvpHandle =
-                GLES20.glGetUniformLocation(program, "uMvp")
-
-            modelHandle =
-                GLES20.glGetUniformLocation(program, "uModel")
-
-            timeHandle =
-                GLES20.glGetUniformLocation(program, "uTime")
+                GLES20.glGetUniformLocation(
+                    program, "uMvp"
+                )
 
             talkingHandle =
-                GLES20.glGetUniformLocation(program, "uTalking")
+                GLES20.glGetUniformLocation(
+                    program, "uTalking"
+                )
 
-            createSphere()
+            particleBuffer = ByteBuffer
+                .allocateDirect(
+                    particleData.size * 4
+                )
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
         }
 
         override fun onSurfaceChanged(
@@ -123,15 +258,15 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
             height: Int
         ) {
 
-            GLES20.glViewport(0, 0, width, height)
-
-            val safeHeight = height.coerceAtLeast(1)
+            GLES20.glViewport(
+                0, 0, width, height
+            )
 
             Matrix.perspectiveM(
                 projection,
                 0,
-                38f,
-                width.toFloat() / safeHeight,
+                40f,
+                width.toFloat() / height.coerceAtLeast(1),
                 0.1f,
                 100f
             )
@@ -140,30 +275,41 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
         override fun onDrawFrame(gl: GL10?) {
 
             GLES20.glClear(
-                GLES20.GL_COLOR_BUFFER_BIT or
-                    GLES20.GL_DEPTH_BUFFER_BIT
+                GLES20.GL_COLOR_BUFFER_BIT
             )
 
             if (program == 0) return
 
-            val positions = positionBuffer ?: return
-            val normals = normalBuffer ?: return
-            val indices = indexBuffer ?: return
+            val buffer = particleBuffer ?: return
 
-            val elapsed =
-                (System.nanoTime() - startTime) / 1_000_000_000f
+            val now = System.nanoTime()
 
-            rotation += if (talking) 0.55f else 0.16f
+            if (lastFrameTime == 0L) {
+                lastFrameTime = now
+            }
+
+            val delta =
+                ((now - lastFrameTime) / 1_000_000_000f)
+                    .coerceIn(0.001f, 0.033f)
+
+            lastFrameTime = now
+            elapsed += delta
+
+            updateParticles(delta)
+            prepareParticleData()
+
+            rotation += when {
+                burstActive -> 0.48f
+                talking -> 0.34f
+                else -> 0.13f
+            }
 
             if (rotation >= 360f) {
                 rotation -= 360f
             }
 
-            val pulse = if (talking) {
-                1.035f + 0.025f * sin(elapsed * 5f)
-            } else {
-                1f + 0.008f * sin(elapsed * 1.8f)
-            }
+            val pulse =
+                1f + 0.012f * sin(elapsed * 2f)
 
             Matrix.setIdentityM(model, 0)
 
@@ -198,16 +344,11 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
             GLES20.glUseProgram(program)
 
             GLES20.glUniformMatrix4fv(
-                mvpHandle, 1, false, mvp, 0
-            )
-
-            GLES20.glUniformMatrix4fv(
-                modelHandle, 1, false, model, 0
-            )
-
-            GLES20.glUniform1f(
-                timeHandle,
-                elapsed
+                mvpHandle,
+                1,
+                false,
+                mvp,
+                0
             )
 
             GLES20.glUniform1f(
@@ -215,135 +356,378 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
                 if (talking) 1f else 0f
             )
 
-            positions.position(0)
-            normals.position(0)
-            indices.position(0)
+            buffer.position(0)
+            buffer.put(particleData)
+            buffer.position(0)
 
-            GLES20.glEnableVertexAttribArray(positionHandle)
+            GLES20.glEnableVertexAttribArray(
+                positionHandle
+            )
 
             GLES20.glVertexAttribPointer(
                 positionHandle,
                 3,
                 GLES20.GL_FLOAT,
                 false,
-                0,
-                positions
+                STRIDE_BYTES,
+                buffer
             )
 
-            GLES20.glEnableVertexAttribArray(normalHandle)
+            buffer.position(3)
+
+            GLES20.glEnableVertexAttribArray(
+                glowHandle
+            )
 
             GLES20.glVertexAttribPointer(
-                normalHandle,
-                3,
+                glowHandle,
+                1,
                 GLES20.GL_FLOAT,
                 false,
+                STRIDE_BYTES,
+                buffer
+            )
+
+            buffer.position(4)
+
+            GLES20.glEnableVertexAttribArray(
+                sizeHandle
+            )
+
+            GLES20.glVertexAttribPointer(
+                sizeHandle,
+                1,
+                GLES20.GL_FLOAT,
+                false,
+                STRIDE_BYTES,
+                buffer
+            )
+
+            buffer.position(0)
+
+            GLES20.glDrawArrays(
+                GLES20.GL_POINTS,
                 0,
-                normals
+                PARTICLE_COUNT
             )
 
-            GLES20.glDrawElements(
-                GLES20.GL_TRIANGLES,
-                indexCount,
-                GLES20.GL_UNSIGNED_SHORT,
-                indices
+            GLES20.glDisableVertexAttribArray(
+                positionHandle
             )
 
-            GLES20.glDisableVertexAttribArray(positionHandle)
-            GLES20.glDisableVertexAttribArray(normalHandle)
+            GLES20.glDisableVertexAttribArray(
+                glowHandle
+            )
+
+            GLES20.glDisableVertexAttribArray(
+                sizeHandle
+            )
         }
 
-        private fun createSphere() {
+        // Explosão provocada pelo toque.
+        fun explode() {
 
-            val rings = 48
-            val sectors = 64
+            burstActive = true
+            burstAge = 0f
 
-            val positions = ArrayList<Float>()
-            val normals = ArrayList<Float>()
-            val indices = ArrayList<Short>()
+            for (i in 0 until PARTICLE_COUNT) {
 
-            for (ring in 0..rings) {
+                val index = i * 3
 
-                val theta = PI.toFloat() * ring / rings
+                var x = positions[index]
+                var y = positions[index + 1]
+                var z = positions[index + 2]
 
-                val y = cos(theta)
-                val radius = sin(theta)
+                var length =
+                    sqrt(x * x + y * y + z * z)
 
-                for (sector in 0..sectors) {
+                if (length < 0.001f) {
+                    length = 1f
+                    x = 0f
+                    y = 1f
+                    z = 0f
+                }
 
-                    val phi =
-                        2f * PI.toFloat() * sector / sectors
+                x /= length
+                y /= length
+                z /= length
 
-                    val x = radius * cos(phi)
-                    val z = radius * sin(phi)
+                val force =
+                    0.55f + random.nextFloat() * 0.9f
 
-                    positions.add(x)
-                    positions.add(y)
-                    positions.add(z)
+                // Direção principal para fora.
+                velocities[index] =
+                    x * force +
+                        (random.nextFloat() - 0.5f) * 1.5f
 
-                    // Normais da superfície da esfera.
-                    normals.add(x)
-                    normals.add(y)
-                    normals.add(z)
+                velocities[index + 1] =
+                    y * force +
+                        (random.nextFloat() - 0.5f) * 1.5f
+
+                velocities[index + 2] =
+                    z * force +
+                        (random.nextFloat() - 0.5f) * 1.5f
+
+                collisionGlow[i] = 1f
+            }
+        }
+
+        // Atualiza a física das bolinhas.
+        private fun updateParticles(dt: Float) {
+
+            if (!burstActive) {
+
+                // Movimento discreto durante o repouso.
+                for (i in 0 until PARTICLE_COUNT) {
+
+                    val index = i * 3
+                    val phase = phases[i]
+
+                    positions[index] =
+                        basePositions[index] +
+                            sin(elapsed * 1.2f + phase) * 0.009f
+
+                    positions[index + 1] =
+                        basePositions[index + 1] +
+                            cos(elapsed * 0.9f + phase) * 0.009f
+
+                    positions[index + 2] =
+                        basePositions[index + 2] +
+                            sin(elapsed + phase) * 0.009f
+                }
+
+                return
+            }
+
+            burstAge += dt
+
+            for (i in 0 until PARTICLE_COUNT) {
+
+                val index = i * 3
+
+                if (burstAge < 1.25f) {
+
+                    // As partículas continuam voando.
+                    positions[index] +=
+                        velocities[index] * dt
+
+                    positions[index + 1] +=
+                        velocities[index + 1] * dt
+
+                    positions[index + 2] +=
+                        velocities[index + 2] * dt
+
+                    val damping = exp(-0.45f * dt)
+
+                    velocities[index] *= damping
+                    velocities[index + 1] *= damping
+                    velocities[index + 2] *= damping
+
+                } else {
+
+                    // Depois da explosão, começam a voltar.
+                    val spring = 3.2f
+
+                    velocities[index] +=
+                        (basePositions[index] -
+                            positions[index]) * spring * dt
+
+                    velocities[index + 1] +=
+                        (basePositions[index + 1] -
+                            positions[index + 1]) * spring * dt
+
+                    velocities[index + 2] +=
+                        (basePositions[index + 2] -
+                            positions[index + 2]) * spring * dt
+
+                    val damping = exp(-2.1f * dt)
+
+                    velocities[index] *= damping
+                    velocities[index + 1] *= damping
+                    velocities[index + 2] *= damping
+
+                    positions[index] +=
+                        velocities[index] * dt
+
+                    positions[index + 1] +=
+                        velocities[index + 1] * dt
+
+                    positions[index + 2] +=
+                        velocities[index + 2] * dt
                 }
             }
 
-            for (ring in 0 until rings) {
-
-                for (sector in 0 until sectors) {
-
-                    val a = (
-                        ring * (sectors + 1) + sector
-                    ).toShort()
-
-                    val b = (
-                        (ring + 1) * (sectors + 1) + sector
-                    ).toShort()
-
-                    val c = (a.toInt() + 1).toShort()
-                    val d = (b.toInt() + 1).toShort()
-
-                    indices.add(a)
-                    indices.add(c)
-                    indices.add(b)
-
-                    indices.add(c)
-                    indices.add(d)
-                    indices.add(b)
-                }
+            // Colisões físicas entre as bolinhas.
+            if (burstAge < 2.0f) {
+                resolveCollisions()
             }
 
-            val positionArray = positions.toFloatArray()
-            val normalArray = normals.toFloatArray()
-            val indexArray = indices.toShortArray()
+            // Finaliza o efeito e reorganiza a esfera.
+            if (burstAge > 3.25f) {
 
-            positionBuffer = ByteBuffer
-                .allocateDirect(positionArray.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .apply {
-                    put(positionArray)
-                    position(0)
+                burstActive = false
+
+                for (i in 0 until PARTICLE_COUNT) {
+
+                    val index = i * 3
+
+                    positions[index] =
+                        basePositions[index]
+
+                    positions[index + 1] =
+                        basePositions[index + 1]
+
+                    positions[index + 2] =
+                        basePositions[index + 2]
+
+                    velocities[index] = 0f
+                    velocities[index + 1] = 0f
+                    velocities[index + 2] = 0f
+                }
+            }
+        }
+
+        // Colisão entre duas partículas.
+        private fun resolveCollisions() {
+
+            val minimumDistance = 0.145f
+            val minimumDistanceSquared =
+                minimumDistance * minimumDistance
+
+            for (i in 0 until PARTICLE_COUNT) {
+
+                val a = i * 3
+
+                for (j in i + 1 until PARTICLE_COUNT) {
+
+                    val b = j * 3
+
+                    val dx =
+                        positions[a] - positions[b]
+
+                    val dy =
+                        positions[a + 1] - positions[b + 1]
+
+                    val dz =
+                        positions[a + 2] - positions[b + 2]
+
+                    val distanceSquared =
+                        dx * dx + dy * dy + dz * dz
+
+                    if (
+                        distanceSquared > 0.000001f &&
+                        distanceSquared < minimumDistanceSquared
+                    ) {
+
+                        val distance =
+                            sqrt(distanceSquared)
+
+                        val nx = dx / distance
+                        val ny = dy / distance
+                        val nz = dz / distance
+
+                        // Separam as partículas sobrepostas.
+                        val overlap =
+                            (minimumDistance - distance) * 0.5f
+
+                        positions[a] += nx * overlap
+                        positions[a + 1] += ny * overlap
+                        positions[a + 2] += nz * overlap
+
+                        positions[b] -= nx * overlap
+                        positions[b + 1] -= ny * overlap
+                        positions[b + 2] -= nz * overlap
+
+                        // Calcula o movimento relativo.
+                        val relativeVelocity =
+                            (velocities[a] - velocities[b]) * nx +
+                                (velocities[a + 1] -
+                                    velocities[b + 1]) * ny +
+                                (velocities[a + 2] -
+                                    velocities[b + 2]) * nz
+
+                        // Troca de impulso quando estão se aproximando.
+                        if (relativeVelocity < 0f) {
+
+                            val impulse =
+                                -relativeVelocity * 0.85f
+
+                            velocities[a] += nx * impulse
+                            velocities[a + 1] += ny * impulse
+                            velocities[a + 2] += nz * impulse
+
+                            velocities[b] -= nx * impulse
+                            velocities[b + 1] -= ny * impulse
+                            velocities[b + 2] -= nz * impulse
+
+                            // O impacto acende as duas partículas.
+                            collisionGlow[i] = 1f
+                            collisionGlow[j] = 1f
+                        }
+                    }
+                }
+            }
+        }
+
+        // Calcula o brilho e tamanho de cada bolinha.
+        private fun prepareParticleData() {
+
+            for (i in 0 until PARTICLE_COUNT) {
+
+                val index = i * 3
+                val dataIndex = i * STRIDE
+
+                val phase = phases[i]
+
+                val wave =
+                    0.5f + 0.5f *
+                        sin(elapsed * 1.4f + phase * 4f)
+
+                val spark =
+                    max(
+                        0f,
+                        sin(elapsed * 0.8f + phase * 9f) - 0.91f
+                    ) * 5f
+
+                collisionGlow[i] =
+                    max(0f, collisionGlow[i] - 1.5f / 60f)
+
+                var brightness =
+                    0.16f +
+                        wave * 0.30f +
+                        spark * 0.55f +
+                        collisionGlow[i] * 0.85f
+
+                if (talking) {
+                    brightness += 0.15f
                 }
 
-            normalBuffer = ByteBuffer
-                .allocateDirect(normalArray.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .apply {
-                    put(normalArray)
-                    position(0)
+                if (burstActive) {
+                    brightness +=
+                        max(0f, 1f - burstAge / 2.5f) * 0.55f
                 }
 
-            indexBuffer = ByteBuffer
-                .allocateDirect(indexArray.size * 2)
-                .order(ByteOrder.nativeOrder())
-                .asShortBuffer()
-                .apply {
-                    put(indexArray)
-                    position(0)
-                }
+                brightness =
+                    brightness.coerceIn(0f, 1.5f)
 
-            indexCount = indexArray.size
+                val particleSize =
+                    4.2f + brightness * 4.2f
+
+                particleData[dataIndex] =
+                    positions[index]
+
+                particleData[dataIndex + 1] =
+                    positions[index + 1]
+
+                particleData[dataIndex + 2] =
+                    positions[index + 2]
+
+                particleData[dataIndex + 3] =
+                    brightness
+
+                particleData[dataIndex + 4] =
+                    particleSize
+            }
         }
 
         private fun createProgram(
@@ -387,7 +771,7 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
             if (status[0] == 0) {
 
                 Log.e(
-                    "Sphere3DView",
+                    "MollySphere",
                     GLES20.glGetProgramInfoLog(result)
                 )
 
@@ -421,7 +805,7 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
             if (status[0] == 0) {
 
                 Log.e(
-                    "Sphere3DView",
+                    "MollySphere",
                     GLES20.glGetShaderInfoLog(shader)
                 )
 
@@ -438,118 +822,79 @@ class Sphere3DView(context: Context) : GLSurfaceView(context) {
 
         private val VERTEX_SHADER = """
             uniform mat4 uMvp;
-            uniform mat4 uModel;
+            uniform float uTalking;
 
             attribute vec3 aPosition;
-            attribute vec3 aNormal;
+            attribute float aGlow;
+            attribute float aSize;
 
-            varying vec3 vNormal;
-            varying vec3 vPosition;
+            varying float vGlow;
 
             void main() {
 
-                vNormal = normalize(
-                    mat3(uModel) * aNormal
-                );
-
-                vPosition = aPosition;
-
-                gl_Position =
+                vec4 position =
                     uMvp * vec4(aPosition, 1.0);
+
+                gl_Position = position;
+
+                float depthScale =
+                    clamp(
+                        3.0 / max(1.0, -position.z),
+                        0.75,
+                        1.35
+                    );
+
+                gl_PointSize =
+                    aSize *
+                    depthScale *
+                    (1.0 + uTalking * 0.15);
+
+                vGlow = aGlow;
             }
         """.trimIndent()
 
         private val FRAGMENT_SHADER = """
             precision mediump float;
 
-            uniform float uTime;
-            uniform float uTalking;
-
-            varying vec3 vNormal;
-            varying vec3 vPosition;
+            varying float vGlow;
 
             void main() {
 
-                vec3 normal = normalize(vNormal);
+                vec2 center =
+                    gl_PointCoord - vec2(0.5);
 
-                vec3 viewDirection =
-                    normalize(vec3(0.0, 0.0, 1.8) - vPosition);
+                float distanceFromCenter =
+                    length(center);
 
-                vec3 lightDirection =
-                    normalize(vec3(-0.45, 0.65, 0.85));
+                float core =
+                    1.0 - smoothstep(
+                        0.08,
+                        0.48,
+                        distanceFromCenter
+                    );
 
-                float diffuse = max(
-                    dot(normal, lightDirection),
-                    0.0
-                );
+                float halo =
+                    exp(-distanceFromCenter * 10.0) * 0.45;
 
-                float fresnel = pow(
-                    1.0 - max(dot(normal, viewDirection), 0.0),
-                    2.4
-                );
+                vec3 darkBlue =
+                    vec3(0.015, 0.13, 0.32);
 
-                float specular = pow(
-                    max(
-                        dot(
-                            reflect(-lightDirection, normal),
-                            viewDirection
-                        ),
-                        0.0
-                    ),
-                    38.0
-                );
+                vec3 cyan =
+                    vec3(0.08, 0.78, 1.0);
 
-                float longitude = atan(
-                    vPosition.z,
-                    vPosition.x
-                );
+                vec3 color =
+                    mix(
+                        darkBlue,
+                        cyan,
+                        clamp(vGlow, 0.0, 1.0)
+                    );
 
-                float wave = sin(
-                    longitude * 5.0 +
-                    vPosition.y * 15.0 -
-                    uTime * 1.25
-                );
+                float alpha =
+                    (core * 0.85 + halo) *
+                    clamp(0.25 + vGlow * 0.75, 0.0, 1.0);
 
-                float energyLine = smoothstep(
-                    0.78,
-                    0.98,
-                    0.5 + 0.5 * wave
-                );
-
-                float pulse = 0.85 + 0.15 * sin(
-                    uTime * (2.0 + uTalking * 4.0)
-                );
-
-                vec3 deepBlue = vec3(
-                    0.008, 0.035, 0.10
-                );
-
-                vec3 oceanBlue = vec3(
-                    0.015, 0.25, 0.48
-                );
-
-                vec3 cyan = vec3(
-                    0.08, 0.72, 0.95
-                );
-
-                vec3 color = mix(
-                    deepBlue,
-                    oceanBlue,
-                    0.25 + diffuse * 0.75
-                );
-
-                color += cyan * (
-                    fresnel * 0.9 +
-                    specular * 0.9 +
-                    energyLine * 0.22
-                );
-
-                color *= pulse;
-
-                gl_FragColor = vec4(
-                    color,
-                    0.98
-                );
+                gl_FragColor =
+                    vec4(color, alpha);
             }
         """.trimIndent()
     }
