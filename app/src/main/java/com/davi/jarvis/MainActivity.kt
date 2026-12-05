@@ -171,6 +171,40 @@ class MainActivity : Activity() {
         getSharedPreferences("jarvis", MODE_PRIVATE)
     }
 
+// LIMITE DIÁRIO DE PESQUISAS GOOGLE
+
+private val googleSearchLock = Any()
+
+private fun reservarPesquisaGoogle(): Boolean {
+    synchronized(googleSearchLock) {
+        val hoje = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        val diaSalvo = prefs.getString("google_search_day", "") ?: ""
+
+        val usadas = if (diaSalvo == hoje) {
+            prefs.getInt("google_search_count", 0)
+        } else {
+            0
+        }
+
+        if (usadas >= 90) return false
+
+        val novaQuantidade = usadas + 1
+
+        prefs.edit()
+            .putString("google_search_day", hoje)
+            .putInt("google_search_count", novaQuantidade)
+            .apply()
+
+        if (novaQuantidade == 80) {
+            handler.post {
+                status.text = "Atenção: você já usou 80 de 90 pesquisas hoje."
+            }
+        }
+
+        return true
+    }
+}
+
     /*
      * INSTRUÇÕES PRINCIPAIS DA MOLLY
      */
