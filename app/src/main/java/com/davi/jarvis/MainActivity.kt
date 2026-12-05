@@ -1,3 +1,4 @@
+
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -56,6 +57,8 @@ private val CYAN = Color.rgb(65, 210, 255)
 private val WHITE = Color.rgb(230, 242, 255)
 private val MUTED = Color.rgb(130, 155, 180)
 
+// Classe antiga mantida temporariamente.
+// A interface agora utiliza Sphere3DView.
 class SphereView(context: Context) : View(context) {
 
     private val n = 700
@@ -119,7 +122,9 @@ class MainActivity : Activity() {
 
     private val jarvisBrain = JarvisBrain()
 
-    private lateinit var sphere: SphereView
+    // Agora a esfera principal é a versão 3D.
+    private lateinit var sphere: Sphere3DView
+
     private lateinit var status: TextView
     private lateinit var geminiInput: EditText
     private lateinit var groqInput: EditText
@@ -227,12 +232,6 @@ class MainActivity : Activity() {
 
     /*
      * CONEXÃO DO SISTEMA DE SENTIMENTOS
-     *
-     * Os dois arquivos novos são chamados aqui.
-     *
-     * MollyEmotion identifica o sentimento.
-     * MollyFeelings transforma essa identificação
-     * em orientações para a inteligência artificial.
      */
     private fun emotionalSystemPrompt(message: String): String {
 
@@ -431,35 +430,35 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- NOVA INTERFACE ----------
+
     private fun buildInterface() {
 
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
         val root = LinearLayout(this).apply {
-
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
 
             setPadding(
-                dp(16),
-                dp(10),
-                dp(16),
-                dp(10)
+                dp(14),
+                dp(8),
+                dp(14),
+                dp(8)
             )
         }
 
-        // CABEÇALHO MOLLY
+        // CABEÇALHO
         val header = LinearLayout(this).apply {
-
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
 
             setPadding(
-                dp(4),
-                dp(8),
-                dp(4),
-                dp(14)
+                dp(3),
+                dp(5),
+                dp(3),
+                dp(8)
             )
         }
 
@@ -468,12 +467,12 @@ class MainActivity : Activity() {
         }
 
         titleColumn.addView(
-            label("Molly", 27f, CYAN, true)
+            label("Molly", 25f, CYAN, true)
         )
 
         titleColumn.addView(
             label(
-                "ASSISTENTE PESSOAL INTELIGENTE",
+                "SUA ASSISTENTE INTELIGENTE",
                 9f,
                 MUTED,
                 true
@@ -491,7 +490,6 @@ class MainActivity : Activity() {
             CYAN,
             true
         ).apply {
-
             background = rounded(
                 Color.rgb(10, 43, 61),
                 20,
@@ -499,54 +497,80 @@ class MainActivity : Activity() {
             )
 
             setPadding(
-                dp(11),
+                dp(10),
                 dp(7),
-                dp(11),
+                dp(10),
                 dp(7)
             )
         }
 
         header.addView(online)
+
+        // CONFIGURAÇÕES NO CABEÇALHO
+        val configButton = styledButton(
+            "⚙",
+            Color.rgb(15, 37, 55)
+        ).apply {
+            setTextColor(CYAN)
+        }
+
+        configButton.setOnClickListener {
+            settingsPanel.visibility =
+                if (settingsPanel.visibility == View.VISIBLE) {
+                    View.GONE
+                } else {
+                    View.VISIBLE
+                }
+
+            groqModelInput.setText(groqModel())
+        }
+
+        header.addView(
+            configButton,
+            LinearLayout.LayoutParams(dp(48), dp(44)).apply {
+                marginStart = dp(8)
+            }
+        )
+
         root.addView(header)
 
-        // PAINEL HOLOGRÁFICO CENTRAL
+        // ESFERA 3D COMPACTA
         val spherePanel = LinearLayout(this).apply {
-
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
 
             background = rounded(
                 Color.rgb(7, 20, 38),
-                26,
+                23,
                 Color.rgb(24, 103, 139)
             )
 
             setPadding(
-                dp(12),
-                dp(12),
-                dp(12),
-                dp(12)
+                dp(10),
+                dp(5),
+                dp(10),
+                dp(5)
             )
         }
 
         val coreLabel = label(
-            "NÚCLEO DE INTELIGÊNCIA",
-            10f,
+            "NÚCLEO HOLOGRÁFICO",
+            9f,
             CYAN,
             true
         ).apply {
-
             gravity = Gravity.CENTER
             letterSpacing = 0.12f
         }
 
         spherePanel.addView(coreLabel)
 
-        sphere = SphereView(this)
+        // AQUI É UTILIZADA A NOVA ESFERA OPENGL 3D.
+        sphere = Sphere3DView(this)
 
         spherePanel.addView(
             sphere,
-            LinearLayout.LayoutParams(match, dp(188))
+            LinearLayout.LayoutParams(match, dp(130))
         )
 
         val coreStatus = label(
@@ -555,15 +579,7 @@ class MainActivity : Activity() {
             MUTED,
             true
         ).apply {
-
             gravity = Gravity.CENTER
-
-            setPadding(
-                0,
-                dp(2),
-                0,
-                dp(4)
-            )
         }
 
         spherePanel.addView(coreStatus)
@@ -571,42 +587,43 @@ class MainActivity : Activity() {
         root.addView(
             spherePanel,
             LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(5)
             }
         )
 
+        // STATUS
         status = label(
             if (hasKey()) {
-                "Estou pronta para receber suas instruções."
+                "Estou pronta para conversar com você."
             } else {
                 "Configure uma chave de IA para começar."
             },
-            12f,
+            11f,
             MUTED
         ).apply {
-
             gravity = Gravity.CENTER
+            maxLines = 1
 
             setPadding(
-                dp(4),
-                dp(4),
-                dp(4),
-                dp(10)
+                dp(3),
+                dp(3),
+                dp(3),
+                dp(5)
             )
         }
 
         root.addView(status)
 
+        // CABEÇALHO DA CONVERSA
         val chatHeader = LinearLayout(this).apply {
-
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
 
             setPadding(
                 dp(3),
-                dp(2),
+                dp(5),
                 dp(3),
-                dp(8)
+                dp(7)
             )
         }
 
@@ -616,22 +633,21 @@ class MainActivity : Activity() {
         )
 
         chatHeader.addView(
-            label("AO VIVO", 9f, MUTED, true)
+            label("MOLLY AI", 9f, MUTED, true)
         )
 
         root.addView(chatHeader)
 
+        // ÁREA PRINCIPAL DO CHAT
         chatScroll = ScrollView(this).apply {
-
-            isFillViewport = false
+            isFillViewport = true
+            clipToPadding = false
 
             background = rounded(
                 Color.rgb(7, 15, 29),
-                20,
+                19,
                 Color.rgb(22, 53, 78)
             )
-
-            clipToPadding = false
 
             setPadding(
                 dp(10),
@@ -650,7 +666,6 @@ class MainActivity : Activity() {
             13f,
             WHITE
         ).apply {
-
             setLineSpacing(dp(3).toFloat(), 1f)
 
             setPadding(
@@ -679,19 +694,18 @@ class MainActivity : Activity() {
         root.addView(
             chatScroll,
             LinearLayout.LayoutParams(match, 0, 1f).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(8)
             }
         )
 
         // CONFIGURAÇÕES: GEMINI, GROQ E OBSIDIAN
         settingsPanel = LinearLayout(this).apply {
-
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
 
             background = rounded(
                 Color.rgb(10, 25, 43),
-                20,
+                19,
                 Color.rgb(40, 145, 180)
             )
 
@@ -723,7 +737,7 @@ class MainActivity : Activity() {
         )
 
         groqModelInput = field(
-            "Modelo da Groq (ID exato do Console)",
+            "Modelo da Groq",
             false
         )
 
@@ -734,7 +748,6 @@ class MainActivity : Activity() {
             groqInput,
             groqModelInput
         )) {
-
             settingsPanel.addView(
                 input,
                 LinearLayout.LayoutParams(match, wrap).apply {
@@ -743,32 +756,32 @@ class MainActivity : Activity() {
             )
         }
 
-        val saveKeys = styledButton(
+        val saveKeysButton = styledButton(
             "SALVAR CONFIGURAÇÕES"
         )
 
-        saveKeys.setOnClickListener {
+        saveKeysButton.setOnClickListener {
             saveKeys()
         }
 
         settingsPanel.addView(
-            saveKeys,
+            saveKeysButton,
             LinearLayout.LayoutParams(match, wrap).apply {
                 topMargin = dp(8)
             }
         )
 
-        val pick = styledButton(
-            "CONECTAR PASTA DO OBSIDIAN",
+        val pickButton = styledButton(
+            "CONECTAR OBSIDIAN",
             Color.rgb(75, 170, 205)
         )
 
-        pick.setOnClickListener {
+        pickButton.setOnClickListener {
             pickVault()
         }
 
         settingsPanel.addView(
-            pick,
+            pickButton,
             LinearLayout.LayoutParams(match, wrap).apply {
                 topMargin = dp(8)
             }
@@ -777,32 +790,30 @@ class MainActivity : Activity() {
         root.addView(
             settingsPanel,
             LinearLayout.LayoutParams(match, wrap).apply {
-                bottomMargin = dp(9)
+                bottomMargin = dp(7)
             }
         )
 
-        // CAMPO DE MENSAGEM E AÇÕES
+        // CAMPO DE MENSAGEM
         val inputPanel = LinearLayout(this).apply {
-
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
 
             background = rounded(
                 Color.rgb(11, 27, 46),
-                20,
+                19,
                 Color.rgb(35, 115, 150)
             )
 
             setPadding(
-                dp(7),
-                dp(5),
-                dp(7),
-                dp(5)
+                dp(6),
+                dp(4),
+                dp(6),
+                dp(4)
             )
         }
 
         msgInput = EditText(this).apply {
-
             hint = "Converse com a Molly..."
             setHintTextColor(MUTED)
             setTextColor(WHITE)
@@ -827,11 +838,16 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, wrap, 1f)
         )
 
-        val photoButton = styledButton("＋")
-        photoButton.contentDescription = "Selecionar foto"
+        // ANEXAR FOTO
+        val photoButton = styledButton(
+            "＋",
+            Color.rgb(16, 48, 70)
+        ).apply {
+            setTextColor(CYAN)
+            contentDescription = "Selecionar foto"
+        }
 
         photoButton.setOnClickListener {
-
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
 
             intent.type = "image/*"
@@ -842,11 +858,12 @@ class MainActivity : Activity() {
 
         inputPanel.addView(
             photoButton,
-            LinearLayout.LayoutParams(dp(46), dp(44)).apply {
+            LinearLayout.LayoutParams(dp(44), dp(44)).apply {
                 marginStart = dp(3)
             }
         )
 
+        // MICROFONE
         micButton = styledButton("MIC")
 
         micButton.setOnClickListener {
@@ -860,16 +877,16 @@ class MainActivity : Activity() {
             }
         )
 
-        val send = styledButton("➤")
-        send.contentDescription = "Enviar mensagem"
+        // ENVIAR
+        val sendButton = styledButton("➤")
 
-        send.setOnClickListener {
+        sendButton.setOnClickListener {
             sendTyped()
         }
 
         inputPanel.addView(
-            send,
-            LinearLayout.LayoutParams(dp(48), dp(44)).apply {
+            sendButton,
+            LinearLayout.LayoutParams(dp(46), dp(44)).apply {
                 marginStart = dp(3)
             }
         )
@@ -879,12 +896,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(match, wrap)
         )
 
+        // MODO DE VOZ
         callButton = styledButton(
             "INICIAR MODO DE VOZ",
-            Color.rgb(25, 90, 120)
-        )
-
-        callButton.setTextColor(WHITE)
+            Color.rgb(16, 65, 91)
+        ).apply {
+            setTextColor(WHITE)
+        }
 
         callButton.setOnClickListener {
             toggleCallMode()
@@ -893,50 +911,24 @@ class MainActivity : Activity() {
         root.addView(
             callButton,
             LinearLayout.LayoutParams(match, wrap).apply {
-                topMargin = dp(7)
-            }
-        )
-
-        val config = styledButton(
-            "⚙  CONFIGURAÇÕES",
-            Color.rgb(25, 43, 63)
-        )
-
-        config.setTextColor(WHITE)
-
-        config.setOnClickListener {
-
-            settingsPanel.visibility =
-                if (settingsPanel.visibility == View.VISIBLE) {
-                    View.GONE
-                } else {
-                    View.VISIBLE
-                }
-
-            groqModelInput.setText(groqModel())
-        }
-
-        root.addView(
-            config,
-            LinearLayout.LayoutParams(match, wrap).apply {
                 topMargin = dp(6)
             }
         )
 
+        // RODAPÉ
         val footer = label(
-            "GEMINI  •  GROQ  •  MEMÓRIA OBSIDIAN",
-            9f,
+            "GEMINI  •  GROQ  •  OBSIDIAN",
+            8f,
             MUTED,
             true
         ).apply {
-
             gravity = Gravity.CENTER
 
             setPadding(
                 0,
-                dp(8),
+                dp(5),
                 0,
-                dp(2)
+                0
             )
         }
 
@@ -1479,7 +1471,7 @@ class MainActivity : Activity() {
 
         activeUtteranceId = utteranceId
 
-        // Pausa o reconhecimento ANTES de a Molly começar a falar.
+        // Pausa o reconhecimento antes da fala da Molly.
         if (callMode) {
 
             val event = Intent(
@@ -1505,7 +1497,6 @@ class MainActivity : Activity() {
 
         runOnUiThread {
 
-            // Ignora callbacks de falas antigas que foram substituídas.
             if (utteranceId != activeUtteranceId) {
                 return@runOnUiThread
             }
@@ -1516,7 +1507,6 @@ class MainActivity : Activity() {
 
             status.text = "Pronto para receber comandos."
 
-            // Reativa a escuta somente depois de a fala terminar.
             resumeCallListening()
         }
     }
@@ -1589,6 +1579,8 @@ class MainActivity : Activity() {
 
         busy = false
     }
+
+    // ---------- MEMÓRIA OBSIDIAN ----------
 
     private fun memUri(): Uri? {
 
@@ -1731,7 +1723,8 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
         }
     }
-        // ---------- HISTÓRICO E CONEXÕES ----------
+
+    // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(
         role: String,
@@ -1856,6 +1849,8 @@ class MainActivity : Activity() {
             txt.take(250)
         }
     }
+
+    // ---------- GEMINI ----------
 
     private fun streamGemini(
         sys: String,
@@ -2101,6 +2096,8 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- GROQ ----------
+
     private fun callGroq(
         sys: String,
         requestId: Int
@@ -2261,8 +2258,8 @@ class MainActivity : Activity() {
                 val memoria = readMemory().takeLast(3000)
 
                 /*
-                 * AQUI OS SENTIMENTOS TAMBÉM SÃO CONECTADOS
-                 * PARA AS PERGUNTAS QUE ENVOLVEM PESQUISA.
+                 * Os sentimentos também são conectados
+                 * às perguntas que envolvem pesquisa.
                  */
                 val instrucao =
                     emotionalSystemPrompt(mensagemOriginal) +
@@ -2514,11 +2511,8 @@ class MainActivity : Activity() {
                 val memory = readMemory().takeLast(3000)
 
                 /*
-                 * AQUI OS SENTIMENTOS SÃO CONECTADOS
-                 * À CONVERSA NORMAL.
-                 *
-                 * A instrução emocional vai tanto para o Gemini
-                 * quanto para a Groq caso ela seja usada como alternativa.
+                 * Os sentimentos são conectados
+                 * à conversa normal.
                  */
                 val baseSystem = emotionalSystemPrompt(text)
 
@@ -2728,13 +2722,17 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    // ---------- CICLO DE VIDA DA ESFERA 3D ----------
+
     override fun onPause() {
-        super.onPause()
         active = false
+        sphere.onPause()
+        super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        sphere.onResume()
         active = true
     }
 
