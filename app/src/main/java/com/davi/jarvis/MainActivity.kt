@@ -2,6 +2,7 @@
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
+import com.davi.jarvis.ui.MollyInterface
 import android.widget.Toast
 import android.Manifest
 import android.app.Activity
@@ -121,7 +122,7 @@ class SphereView(context: Context) : View(context) {
 class MainActivity : Activity() {
 
     private val jarvisBrain = JarvisBrain()
-
+private lateinit var mollyInterface: MollyInterface
     // Agora a esfera principal é a versão 3D.
     private lateinit var sphere: Sphere3DView
 
