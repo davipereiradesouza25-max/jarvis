@@ -201,32 +201,59 @@ class MainActivity : Activity() {
 
     /*
      * O receptor recebe somente frases reconhecidas.
-     * Durante a fala da Molly, o VoiceCallService pausa o microfone.
      */
+
     private val callReceiver = object : BroadcastReceiver() {
 
         override fun onReceive(
             context: Context?,
             intent: Intent?
         ) {
-
-            if (
-                intent?.action !=
-                VoiceCallService.ACTION_SPEECH_RESULT
-            ) {
-                return
-            }
+            val action = intent?.action ?: return
 
             val phrase = intent.getStringExtra(
                 VoiceCallService.EXTRA_TEXT
             )?.trim()
 
-            if (callMode && !phrase.isNullOrBlank()) {
-                ask(phrase)
+            when (action) {
+
+                VoiceCallService.ACTION_SPEECH_PARTIAL -> {
+                    if (!callMode || phrase.isNullOrBlank()) return
+
+                    // Interrompe a resposta atual assim que você começa a falar.
+                    if (busy) {
+                        cancelCurrentRequest()
+                    }
+
+                    if (activeUtteranceId != null) {
+                        activeUtteranceId = null
+                        tts?.stop()
+                        sphere.talking = false
+                        resumeCallListening()
+                    }
+
+                    status.text = "Estou ouvindo você..."
+                }
+
+                VoiceCallService.ACTION_SPEECH_RESULT -> {
+                    if (!callMode || phrase.isNullOrBlank()) return
+
+                    if (busy) {
+                        cancelCurrentRequest()
+                    }
+
+                    if (activeUtteranceId != null) {
+                        activeUtteranceId = null
+                        tts?.stop()
+                        sphere.talking = false
+                        resumeCallListening()
+                    }
+
+                    ask(phrase)
+                }
             }
         }
-    }
-
+    
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
@@ -1143,13 +1170,15 @@ class MainActivity : Activity() {
         }
     }
 
+    
     private fun registerCallReceiver() {
 
         if (callReceiverRegistered) return
 
-        val filter = IntentFilter(
-            VoiceCallService.ACTION_SPEECH_RESULT
-        )
+        val filter = IntentFilter().apply {
+            addAction(VoiceCallService.ACTION_SPEECH_PARTIAL)
+            addAction(VoiceCallService.ACTION_SPEECH_RESULT)
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
 
@@ -1170,7 +1199,7 @@ class MainActivity : Activity() {
 
         callReceiverRegistered = true
     }
-
+    
     private fun toggleCallMode() {
 
         if (callMode) {
@@ -1451,6 +1480,7 @@ class MainActivity : Activity() {
         }
     }
 
+    
     private fun speak(text: String) {
 
         if (text.isBlank()) return
@@ -1458,10 +1488,8 @@ class MainActivity : Activity() {
         val engine = tts
 
         if (engine == null) {
-
             status.text = "A voz ainda não está pronta."
             resumeCallListening()
-
             return
         }
 
@@ -1471,12 +1499,17 @@ class MainActivity : Activity() {
 
         activeUtteranceId = utteranceId
 
-        // Pausa o reconhecimento antes da fala da Molly.
         if (callMode) {
 
             val event = Intent(
                 VoiceCallService.ACTION_TTS_STARTED
-            ).setPackage(packageName)
+            ).apply {
+                setPackage(packageName)
+                putExtra(
+                    VoiceCallService.EXTRA_TTS_TEXT,
+                    text
+                )
+            }
 
             sendBroadcast(event)
         }
@@ -1492,6 +1525,7 @@ class MainActivity : Activity() {
             finishSpeaking(utteranceId)
         }
     }
+    
 
     private fun finishSpeaking(utteranceId: String?) {
 
