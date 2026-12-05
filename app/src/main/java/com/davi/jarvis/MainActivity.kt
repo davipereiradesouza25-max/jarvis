@@ -1468,7 +1468,7 @@ class MainActivity : Activity() {
             }
 
             connection = URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
             ).openConnection() as HttpURLConnection
 
             if (!attachConnection(requestId, connection)) {
