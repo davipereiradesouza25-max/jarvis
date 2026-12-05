@@ -1461,16 +1461,10 @@ class MainActivity : Activity() {
              * a ferramenta Google Search e decide se deve utilizá-la.
              */
             if (usarPesquisaGoogle) {
-
-                body.put(
-                    "tools",
-                    JSONArray().put(
-                        JSONObject().put(
-                            "google_search",
-                            JSONObject()
-                        )
-                    )
-                )
+    body.put(
+        "tools",
+        GoogleSearch.criarFerramenta()
+    )
             }
 
             connection = URL(
