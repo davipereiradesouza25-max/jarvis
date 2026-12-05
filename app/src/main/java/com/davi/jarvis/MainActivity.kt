@@ -1,4 +1,3 @@
-
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -59,9 +58,7 @@ private val WHITE = Color.rgb(230, 242, 255)
 private val MUTED = Color.rgb(130, 155, 180)
 
 // Classe antiga mantida temporariamente.
-// A interface agora utiliza Sphere3DView.
 class SphereView(context: Context) : View(context) {
-
     private val n = 700
     private val px = FloatArray(n)
     private val py = FloatArray(n)
@@ -74,20 +71,18 @@ class SphereView(context: Context) : View(context) {
 
     init {
         val golden = PI * (3.0 - sqrt(5.0))
-
         for (i in 0 until n) {
             val y = 1.0 - 2.0 * i / (n - 1)
             val r = sqrt(1.0 - y * y)
             val t = golden * i
-
             px[i] = (cos(t) * r).toFloat()
             py[i] = y.toFloat()
             pz[i] = (sin(t) * r).toFloat()
         }
     }
 
-    override fun onDraw(c: Canvas) {
-        c.drawColor(BG)
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(BG)
 
         val cx = width / 2f
         val cy = height / 2f
@@ -98,33 +93,26 @@ class SphereView(context: Context) : View(context) {
 
         val ca = cos(angle)
         val sa = sin(angle)
-
         for (i in 0 until n) {
             val x = px[i] * ca + pz[i] * sa
             val z = -px[i] * sa + pz[i] * ca
             val depth = (z + 1f) / 2f
-
             paint.color = CYAN
             paint.alpha = (65 + 190 * depth).toInt()
-
-            c.drawCircle(
+            canvas.drawCircle(
                 cx + x * radius,
                 cy + py[i] * radius,
                 1.5f + 2.5f * depth,
                 paint
             )
         }
-
         postInvalidateOnAnimation()
     }
 }
 
 class MainActivity : Activity() {
-
     private val jarvisBrain = JarvisBrain()
     private lateinit var mollyInterface: MollyInterface
-
-    // Agora a esfera principal é a versão 3D.
     private lateinit var sphere: Sphere3DView
 
     private lateinit var status: TextView
@@ -159,7 +147,6 @@ class MainActivity : Activity() {
     private var activeConnection: HttpURLConnection? = null
 
     private val requestLock = Any()
-
     private var utteranceCounter = 0
 
     @Volatile
@@ -171,40 +158,6 @@ class MainActivity : Activity() {
         getSharedPreferences("jarvis", MODE_PRIVATE)
     }
 
-// LIMITE DIÁRIO DE PESQUISAS GOOGLE
-
-private val googleSearchLock = Any()
-
-private fun reservarPesquisaGoogle(): Boolean {
-    synchronized(googleSearchLock) {
-        val hoje = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        val diaSalvo = prefs.getString("google_search_day", "") ?: ""
-
-        val usadas = if (diaSalvo == hoje) {
-            prefs.getInt("google_search_count", 0)
-        } else {
-            0
-        }
-
-        if (usadas >= 90) return false
-
-        val novaQuantidade = usadas + 1
-
-        prefs.edit()
-            .putString("google_search_day", hoje)
-            .putInt("google_search_count", novaQuantidade)
-            .apply()
-
-        if (novaQuantidade == 80) {
-            handler.post {
-                status.text = "Atenção: você já usou 80 de 90 pesquisas hoje."
-            }
-        }
-
-        return true
-    }
-}
-
     /*
      * INSTRUÇÕES PRINCIPAIS DA MOLLY
      */
@@ -212,54 +165,35 @@ private fun reservarPesquisaGoogle(): Boolean {
         "Você é a Molly, assistente pessoal de voz do Davi. " +
         "Responda em português do Brasil, em no máximo 3 frases curtas, " +
         "de forma simpática, sem markdown e sem asteriscos. " +
-
         "Converse naturalmente, como um assistente pessoal inteligente. " +
         "Entenda perguntas feitas de maneira comum, sem exigir que Davi " +
         "use frases como 'pesquise no Google' ou 'procure na internet'. " +
-
         "Decida automaticamente quando uma pergunta precisa de informações " +
         "atuais ou de consulta externa. " +
-
         "Use o Google Search quando a pergunta depender de informações " +
         "recentes, atualizadas ou que possam mudar, como cotação do dólar, " +
         "clima atual, notícias, resultados de jogos, preços, horários, " +
         "eventos recentes, situação econômica ou informações atuais " +
         "sobre pessoas, empresas e serviços. " +
-
         "Para conhecimentos gerais, explicações, cálculos, ideias, escrita " +
         "e assuntos que não dependem de informações recentes, responda " +
         "diretamente sem fazer uma pesquisa desnecessária. " +
-
         "Nunca diga que pesquisou se não tiver realmente recebido resultados. " +
         "Não invente notícias, valores, datas, resultados ou fontes. " +
         "Quando utilizar a pesquisa e receber fontes, use essas fontes " +
         "para fundamentar a resposta."
 
-    /*
-     * O receptor recebe somente frases reconhecidas.
-     */
-
     private val callReceiver = object : BroadcastReceiver() {
-
-        override fun onReceive(
-            context: Context?,
-            intent: Intent?
-        ) {
+        override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
-
             val phrase = intent.getStringExtra(
                 VoiceCallService.EXTRA_TEXT
             )?.trim()
-
             when (action) {
-
                 VoiceCallService.ACTION_SPEECH_PARTIAL -> {
                     if (!callMode || phrase.isNullOrBlank()) return
 
-                    // Interrompe a resposta atual assim que você começa a falar.
-                    if (busy) {
-                        cancelCurrentRequest()
-                    }
+                    if (busy) cancelCurrentRequest()
 
                     if (activeUtteranceId != null) {
                         activeUtteranceId = null
@@ -270,13 +204,10 @@ private fun reservarPesquisaGoogle(): Boolean {
 
                     status.text = "Estou ouvindo você..."
                 }
-
                 VoiceCallService.ACTION_SPEECH_RESULT -> {
                     if (!callMode || phrase.isNullOrBlank()) return
 
-                    if (busy) {
-                        cancelCurrentRequest()
-                    }
+                    if (busy) cancelCurrentRequest()
 
                     if (activeUtteranceId != null) {
                         activeUtteranceId = null
@@ -294,15 +225,9 @@ private fun reservarPesquisaGoogle(): Boolean {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-
-    /*
-     * CONEXÃO DO SISTEMA DE SENTIMENTOS
-     */
     private fun emotionalSystemPrompt(message: String): String {
-
         val emotionalInstruction =
             MollyFeelings.instructionFor(message)
-
         return systemPrompt +
             "\n\n" +
             emotionalInstruction
@@ -310,28 +235,21 @@ private fun reservarPesquisaGoogle(): Boolean {
 
     private fun abrirChrome() {
         try {
-
             val intent = Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://www.google.com")
             )
-
             intent.setPackage("com.android.chrome")
             startActivity(intent)
-
         } catch (e: Exception) {
-
             try {
-
-                val intent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://www.google.com")
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://www.google.com")
+                    )
                 )
-
-                startActivity(intent)
-
             } catch (erro: Exception) {
-
                 Toast.makeText(
                     this,
                     "Não foi possível abrir o navegador.",
@@ -343,19 +261,12 @@ private fun reservarPesquisaGoogle(): Boolean {
 
     private fun pesquisarGoogle(consulta: String) {
         try {
-
             val url = "https://www.google.com/search?q=" +
                 Uri.encode(consulta)
-
-            val intent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse(url)
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
             )
-
-            startActivity(intent)
-
         } catch (e: Exception) {
-
             Toast.makeText(
                 this,
                 "Não foi possível fazer a pesquisa.",
@@ -382,15 +293,10 @@ private fun reservarPesquisaGoogle(): Boolean {
         radius: Int = 18,
         stroke: Int = 0
     ): GradientDrawable {
-
         return GradientDrawable().apply {
-
             setColor(color)
             cornerRadius = dp(radius).toFloat()
-
-            if (stroke > 0) {
-                setStroke(dp(1), stroke)
-            }
+            if (stroke > 0) setStroke(dp(1), stroke)
         }
     }
 
@@ -400,16 +306,11 @@ private fun reservarPesquisaGoogle(): Boolean {
         color: Int = WHITE,
         bold: Boolean = false
     ): TextView {
-
         return TextView(this).apply {
-
             text = value
             textSize = size
             setTextColor(color)
-
-            if (bold) {
-                typeface = Typeface.DEFAULT_BOLD
-            }
+            if (bold) typeface = Typeface.DEFAULT_BOLD
         }
     }
 
@@ -417,22 +318,14 @@ private fun reservarPesquisaGoogle(): Boolean {
         value: String,
         color: Int = CYAN
     ): Button {
-
         return Button(this).apply {
-
             text = value
             textSize = 13f
             setTextColor(BG)
             isAllCaps = false
             background = rounded(color, 14)
             minHeight = dp(46)
-
-            setPadding(
-                dp(12),
-                0,
-                dp(12),
-                0
-            )
+            setPadding(dp(12), 0, dp(12), 0)
         }
     }
 
@@ -440,35 +333,22 @@ private fun reservarPesquisaGoogle(): Boolean {
         hintText: String,
         secret: Boolean
     ): EditText {
-
         return EditText(this).apply {
-
             hint = hintText
             setHintTextColor(MUTED)
             setTextColor(WHITE)
             textSize = 14f
             setSingleLine(true)
 
-            setPadding(
-                dp(14),
-                dp(10),
-                dp(14),
-                dp(10)
-            )
-
-            background = rounded(
-                PANEL,
-                12,
-                Color.rgb(35, 65, 90)
-            )
-
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(PANEL, 12, Color.rgb(35, 65, 90))
             if (secret) {
                 inputType = InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
         }
     }
-
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -487,7 +367,6 @@ private fun reservarPesquisaGoogle(): Boolean {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-
             requestPermissions(
                 arrayOf(Manifest.permission.RECORD_AUDIO),
                 1
@@ -720,7 +599,7 @@ private fun reservarPesquisaGoogle(): Boolean {
 
         startActivityForResult(i, 42)
     }
-
+    
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -774,7 +653,6 @@ private fun reservarPesquisaGoogle(): Boolean {
         }
     }
 
-    
     private fun registerCallReceiver() {
 
         if (callReceiverRegistered) return
@@ -803,7 +681,7 @@ private fun reservarPesquisaGoogle(): Boolean {
 
         callReceiverRegistered = true
     }
-    
+
     private fun toggleCallMode() {
 
         if (callMode) {
@@ -1084,7 +962,6 @@ private fun reservarPesquisaGoogle(): Boolean {
         }
     }
 
-    
     private fun speak(text: String) {
 
         if (text.isBlank()) return
@@ -1129,7 +1006,6 @@ private fun reservarPesquisaGoogle(): Boolean {
             finishSpeaking(utteranceId)
         }
     }
-    
 
     private fun finishSpeaking(utteranceId: String?) {
 
@@ -1281,7 +1157,7 @@ private fun reservarPesquisaGoogle(): Boolean {
             ""
         }
     }
-    
+
     private fun saveMemory(
         question: String,
         answer: String
@@ -1361,7 +1237,7 @@ private fun reservarPesquisaGoogle(): Boolean {
         } catch (e: Exception) {
         }
     }
-
+    
     // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(
@@ -1503,12 +1379,7 @@ private fun reservarPesquisaGoogle(): Boolean {
         if (key.isBlank()) {
             return Pair(null, "Chave do Gemini não configurada.")
         }
-if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
-    return Pair(
-        null,
-        "Limite diário atingido: a Molly permite até 90 solicitações de pesquisa por dia. Tente novamente amanhã."
-    )
-}
+
         var connection: HttpURLConnection? = null
 
         val answer = StringBuilder()
@@ -1877,30 +1748,24 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
             }
         }
     }
-
-    // ---------- PESQUISA COM GOOGLE ----------
-
+    
     private fun pesquisarComGoogle(
         consulta: String,
         mensagemOriginal: String
     ) {
 
         if (busy) {
-
             status.text = "Aguarde, estou respondendo."
             resumeCallListening()
-
             return
         }
 
         if (geminiKey().isBlank()) {
-
             addMessage(
                 "Molly",
                 "A pesquisa inteligente precisa de uma chave do Gemini configurada.",
                 false
             )
-
             resumeCallListening()
             return
         }
@@ -1918,9 +1783,7 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
         )
 
         Thread {
-
             try {
-
                 val instrucao =
                     "Você é Molly, assistente pessoal do Davi. " +
                     "Pesquise usando o Google Search. " +
@@ -1938,13 +1801,11 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 ) { parcial ->
 
                     runOnUiThread {
-
                         if (!isRequestActive(requestId)) {
                             return@runOnUiThread
                         }
 
                         if (liveView == null) {
-
                             addMessage(
                                 "Molly",
                                 parcial,
@@ -1959,7 +1820,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                                 bubble?.getChildAt(1) as? TextView
 
                         } else {
-
                             liveView?.text = parcial
                         }
 
@@ -1976,13 +1836,11 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 val resposta = resultado.first
 
                 if (resposta != null) {
-
                     addTurn("model", resposta)
                     saveMemory(mensagemOriginal, resposta)
                 }
 
                 runOnUiThread {
-
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -1990,17 +1848,13 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     busy = false
 
                     if (resposta != null) {
-
                         if (liveView == null) {
-
                             addMessage(
                                 "Molly",
                                 resposta,
                                 false
                             )
-
                         } else {
-
                             liveView?.text = resposta
                         }
 
@@ -2013,7 +1867,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                         )
 
                     } else {
-
                         addMessage(
                             "SISTEMA",
                             "Não consegui pesquisar: ${resultado.second}",
@@ -2021,15 +1874,12 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                         )
 
                         status.text = "Falha na pesquisa."
-
                         resumeCallListening()
                     }
                 }
 
             } catch (e: Exception) {
-
                 runOnUiThread {
-
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -2046,7 +1896,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     resumeCallListening()
                 }
             }
-
         }.start()
     }
 
@@ -2055,10 +1904,8 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
     private fun ask(text: String) {
 
         if (busy) {
-
             status.text = "Aguarde, estou respondendo."
             resumeCallListening()
-
             return
         }
 
@@ -2068,7 +1915,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
         when (comando.tipo) {
 
             JarvisBrain.TipoAcao.ABRIR_CHROME -> {
-
                 addMessage("VOCÊ", text, true)
 
                 abrirChrome()
@@ -2080,27 +1926,22 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 )
 
                 status.text = "Comando executado."
-
                 resumeCallListening()
                 return
             }
 
             JarvisBrain.TipoAcao.PESQUISAR_GOOGLE -> {
-
                 pesquisarComGoogle(
                     comando.conteudo,
                     text
                 )
-
                 return
             }
 
             JarvisBrain.TipoAcao.ABRIR_LINK -> {
-
                 addMessage("VOCÊ", text, true)
 
                 try {
-
                     val intent = Intent(
                         Intent.ACTION_VIEW,
                         Uri.parse(comando.conteudo)
@@ -2117,7 +1958,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     status.text = "Link aberto."
 
                 } catch (e: Exception) {
-
                     addMessage(
                         "Molly",
                         "Não consegui abrir esse link.",
@@ -2132,14 +1972,12 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
             }
 
             JarvisBrain.TipoAcao.CONVERSAR -> {
-
                 // Continua para a inteligência artificial.
                 // O Gemini decide se precisa pesquisar.
             }
         }
 
         if (!hasKey()) {
-
             status.text = "Configure uma chave do Gemini ou da Groq."
 
             addMessage(
@@ -2161,9 +1999,7 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
         addTurn("user", text)
 
         Thread {
-
             try {
-
                 val memory = readMemory().takeLast(3000)
 
                 /*
@@ -2173,11 +2009,8 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 val baseSystem = emotionalSystemPrompt(text)
 
                 val system = if (memory.isBlank()) {
-
                     baseSystem
-
                 } else {
-
                     baseSystem +
                         "\n\nMemória de conversas anteriores. " +
                         "Use somente quando for relevante:\n" +
@@ -2198,7 +2031,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                  * quando uma pergunta precisa de pesquisa.
                  */
                 if (geminiKey().isNotBlank()) {
-
                     result = streamGemini(
                         system,
                         usarPesquisaGoogle = true,
@@ -2206,13 +2038,11 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     ) { partial ->
 
                         runOnUiThread {
-
                             if (!isRequestActive(requestId)) {
                                 return@runOnUiThread
                             }
 
                             if (liveView == null) {
-
                                 addMessage(
                                     "Molly",
                                     partial,
@@ -2227,7 +2057,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                                     bubble?.getChildAt(1) as? TextView
 
                             } else {
-
                                 liveView?.text = partial
                             }
 
@@ -2251,7 +2080,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     result.first == null &&
                     groqKey().isNotBlank()
                 ) {
-
                     val geminiError = result.second
 
                     val systemGroq = system +
@@ -2271,11 +2099,8 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     }
 
                     result = if (groqResult.first != null) {
-
                         groqResult
-
                     } else {
-
                         Pair(
                             null,
                             "$geminiError | ${groqResult.second}"
@@ -2290,7 +2115,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 val answer: String
 
                 if (result.first != null) {
-
                     answer = result.first!!
 
                     addTurn(
@@ -2299,7 +2123,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     )
 
                 } else {
-
                     answer =
                         "Não consegui obter uma resposta. ${result.second}"
                 }
@@ -2311,7 +2134,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 saveMemory(text, answer)
 
                 runOnUiThread {
-
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -2319,26 +2141,20 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     busy = false
 
                     if (result.first != null) {
-
                         if (liveView == null) {
-
                             addMessage(
                                 "Molly",
                                 answer,
                                 false
                             )
-
                         } else {
-
                             liveView?.text = answer
                         }
 
                         status.text = "Resposta recebida."
-
                         speak(answer)
 
                     } else {
-
                         addMessage(
                             "SISTEMA",
                             answer,
@@ -2353,9 +2169,7 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                 }
 
             } catch (e: Exception) {
-
                 runOnUiThread {
-
                     if (!isRequestActive(requestId)) {
                         return@runOnUiThread
                     }
@@ -2374,7 +2188,6 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
                     resumeCallListening()
                 }
             }
-
         }.start()
     }
 
@@ -2393,11 +2206,9 @@ if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
     }
 
     override fun onDestroy() {
-
         cancelCurrentRequest()
 
         if (callReceiverRegistered) {
-
             try {
                 unregisterReceiver(callReceiver)
             } catch (_: Exception) {
