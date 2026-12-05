@@ -1,3 +1,4 @@
+
 package com.davi.jarvis
 
 import android.app.Notification
@@ -16,6 +17,8 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import java.text.Normalizer
+import java.util.Locale
 
 class VoiceCallService : Service() {
 
@@ -24,8 +27,10 @@ class VoiceCallService : Service() {
         const val ACTION_RESUME = "com.davi.jarvis.CALL_RESUME"
         const val ACTION_TTS_STARTED = "com.davi.jarvis.TTS_STARTED"
         const val ACTION_SPEECH_RESULT = "com.davi.jarvis.SPEECH_RESULT"
+        const val ACTION_SPEECH_PARTIAL = "com.davi.jarvis.SPEECH_PARTIAL"
 
         const val EXTRA_TEXT = "recognized_text"
+        const val EXTRA_TTS_TEXT = "tts_text"
 
         private const val CHANNEL_ID = "molly_call_channel"
         private const val NOTIFICATION_ID = 2026
@@ -40,27 +45,44 @@ class VoiceCallService : Service() {
     private var ttsActive = false
     private var receiverRegistered = false
 
+    private var lastTtsText = ""
+    private var lastTtsTime = 0L
+
     private val retryTask = Runnable {
-        if (callActive && !ttsActive && !listening) {
+        if (callActive && !listening) {
             startRecognition()
         }
     }
 
-    private val controlReceiver = object : BroadcastReceiver() {
+    private val clearTtsTask = Runnable {
+        if (!ttsActive) {
+            lastTtsText = ""
+        }
+    }
 
+    private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(
             context: Context?,
             intent: Intent?
         ) {
-
             when (intent?.action) {
-
                 ACTION_TTS_STARTED -> {
-                    pauseRecognition()
+                    ttsActive = true
+                    lastTtsText =
+                        intent.getStringExtra(EXTRA_TTS_TEXT) ?: ""
+                    lastTtsTime = System.currentTimeMillis()
+                    handler.removeCallbacks(clearTtsTask)
                 }
 
                 ACTION_RESUME -> {
-                    resumeRecognition()
+                    ttsActive = false
+                    lastTtsTime = System.currentTimeMillis()
+                    handler.removeCallbacks(clearTtsTask)
+                    handler.postDelayed(clearTtsTask, 2200)
+
+                    if (!listening) {
+                        scheduleRetry(300)
+                    }
                 }
             }
         }
@@ -77,20 +99,14 @@ class VoiceCallService : Service() {
         }
 
         if (Build.VERSION.SDK_INT >= 33) {
-
             registerReceiver(
                 controlReceiver,
                 filter,
                 Context.RECEIVER_NOT_EXPORTED
             )
-
         } else {
-
             @Suppress("DEPRECATION")
-            registerReceiver(
-                controlReceiver,
-                filter
-            )
+            registerReceiver(controlReceiver, filter)
         }
 
         receiverRegistered = true
@@ -101,7 +117,6 @@ class VoiceCallService : Service() {
         flags: Int,
         startId: Int
     ): Int {
-
         callActive = true
 
         startForeground(
@@ -114,12 +129,8 @@ class VoiceCallService : Service() {
         return START_NOT_STICKY
     }
 
-    // ---------------- NOTIFICAÇÃO ----------------
-
     private fun createNotificationChannel() {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Ligação com Molly",
@@ -134,125 +145,59 @@ class VoiceCallService : Service() {
     }
 
     private fun createNotification(): Notification {
-
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("Molly em ligação")
-                .setContentText(
-                    "Modo de voz ativo."
-                )
-                .setSmallIcon(
-                    android.R.drawable.ic_btn_speak_now
-                )
+                .setContentText("Modo de voz ativo.")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setOngoing(true)
                 .build()
-
         } else {
-
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("Molly em ligação")
-                .setContentText(
-                    "Modo de voz ativo."
-                )
-                .setSmallIcon(
-                    android.R.drawable.ic_btn_speak_now
-                )
+                .setContentText("Modo de voz ativo.")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setOngoing(true)
                 .build()
         }
     }
 
-    // ---------------- CONTROLE DO MICROFONE ----------------
-
     private fun scheduleRetry(delay: Long) {
-
-        if (!callActive || ttsActive) return
+        if (!callActive || listening) return
 
         handler.removeCallbacks(retryTask)
-
-        handler.postDelayed(
-            retryTask,
-            delay
-        )
+        handler.postDelayed(retryTask, delay)
     }
-
-    private fun pauseRecognition() {
-
-        ttsActive = true
-
-        // Cancela qualquer tentativa de reiniciar o microfone.
-        handler.removeCallbacks(retryTask)
-
-        // Desliga o reconhecimento enquanto a Molly fala.
-        try {
-            recognizer?.cancel()
-            recognizer?.destroy()
-        } catch (_: Exception) {
-        }
-
-        recognizer = null
-        listening = false
-    }
-
-    private fun resumeRecognition() {
-
-        if (!callActive) return
-
-        ttsActive = false
-        listening = false
-
-        // Pequeno intervalo para evitar capturar o final do áudio.
-        scheduleRetry(700)
-    }
-
-    // ---------------- RECONHECIMENTO DE VOZ ----------------
 
     private fun startRecognition() {
-
-        if (!callActive) return
-        if (ttsActive) return
-        if (listening) return
+        if (!callActive || listening) return
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-
             scheduleRetry(2500)
             return
         }
 
         try {
-
             recognizer?.destroy()
 
             recognizer =
                 SpeechRecognizer.createSpeechRecognizer(this)
 
             recognizer?.setRecognitionListener(
-
                 object : RecognitionListener {
 
-                    override fun onReadyForSpeech(
-                        params: Bundle?
-                    ) {
-                        if (!ttsActive) {
-                            listening = true
-                        }
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        listening = true
                     }
 
                     override fun onBeginningOfSpeech() {
-                        // Não enviamos eventos de interrupção aqui.
-                        // A Molly não deve ouvir o próprio alto-falante.
                     }
 
-                    override fun onRmsChanged(
-                        rmsdB: Float
-                    ) {
+                    override fun onRmsChanged(rmsdB: Float) {
                     }
 
-                    override fun onBufferReceived(
-                        buffer: ByteArray?
-                    ) {
+                    override fun onBufferReceived(buffer: ByteArray?) {
                     }
 
                     override fun onEndOfSpeech() {
@@ -260,7 +205,6 @@ class VoiceCallService : Service() {
                     }
 
                     override fun onError(error: Int) {
-
                         listening = false
 
                         try {
@@ -269,16 +213,30 @@ class VoiceCallService : Service() {
                         }
 
                         recognizer = null
+                        scheduleRetry(700)
+                    }
 
-                        if (!ttsActive) {
-                            scheduleRetry(1000)
+                    override fun onPartialResults(
+                        partialResults: Bundle?
+                    ) {
+                        val matches =
+                            partialResults?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )
+
+                        val phrase = matches?.firstOrNull()?.trim()
+
+                        if (!phrase.isNullOrBlank() &&
+                            !isProbablyMollyEcho(phrase)
+                        ) {
+                            sendPhrase(
+                                ACTION_SPEECH_PARTIAL,
+                                phrase
+                            )
                         }
                     }
 
-                    override fun onResults(
-                        results: Bundle?
-                    ) {
-
+                    override fun onResults(results: Bundle?) {
                         listening = false
 
                         val matches =
@@ -286,22 +244,18 @@ class VoiceCallService : Service() {
                                 SpeechRecognizer.RESULTS_RECOGNITION
                             )
 
-                        val phrase =
-                            matches?.firstOrNull()?.trim()
+                        val phrase = matches?.firstOrNull()?.trim()
 
-                        if (!phrase.isNullOrBlank()) {
-
-                            sendRecognizedPhrase(phrase)
-
-                        } else {
-
-                            scheduleRetry(600)
+                        if (!phrase.isNullOrBlank() &&
+                            !isProbablyMollyEcho(phrase)
+                        ) {
+                            sendPhrase(
+                                ACTION_SPEECH_RESULT,
+                                phrase
+                            )
                         }
-                    }
 
-                    override fun onPartialResults(
-                        partialResults: Bundle?
-                    ) {
+                        scheduleRetry(400)
                     }
 
                     override fun onEvent(
@@ -315,27 +269,22 @@ class VoiceCallService : Service() {
             val speechIntent = Intent(
                 RecognizerIntent.ACTION_RECOGNIZE_SPEECH
             ).apply {
-
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE,
                     "pt-BR"
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
                     "pt-BR"
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
-                    false
+                    true
                 )
-
                 putExtra(
                     RecognizerIntent.EXTRA_MAX_RESULTS,
                     3
@@ -343,11 +292,9 @@ class VoiceCallService : Service() {
             }
 
             listening = true
-
             recognizer?.startListening(speechIntent)
 
-        } catch (error: Exception) {
-
+        } catch (_: Exception) {
             listening = false
 
             try {
@@ -356,32 +303,67 @@ class VoiceCallService : Service() {
             }
 
             recognizer = null
-
-            scheduleRetry(1500)
+            scheduleRetry(1200)
         }
     }
-
-    private fun sendRecognizedPhrase(phrase: String) {
-
-        val resultIntent = Intent(
-            ACTION_SPEECH_RESULT
-        ).apply {
-
+  
+    private fun sendPhrase(action: String, phrase: String) {
+        val event = Intent(action).apply {
             setPackage(packageName)
-
-            putExtra(
-                EXTRA_TEXT,
-                phrase
-            )
+            putExtra(EXTRA_TEXT, phrase)
         }
 
-        sendBroadcast(resultIntent)
+        sendBroadcast(event)
     }
 
-    // ---------------- ENCERRAMENTO ----------------
+    // Compara o reconhecimento com o texto que a Molly acabou de falar.
+    // Isso é uma proteção simples contra eco, não um cancelamento acústico.
+    private fun normalizeText(text: String): String {
+        val normalized = Normalizer.normalize(
+            text.lowercase(Locale.ROOT),
+            Normalizer.Form.NFD
+        )
+
+        return normalized
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun isProbablyMollyEcho(recognized: String): Boolean {
+        if (lastTtsText.isBlank()) return false
+
+        val elapsed = System.currentTimeMillis() - lastTtsTime
+
+        // Considera a fala atual e um pequeno intervalo após ela terminar.
+        if (!ttsActive && elapsed > 2200) return false
+
+        val heard = normalizeText(recognized)
+        val spoken = normalizeText(lastTtsText)
+
+        if (heard.isBlank() || spoken.isBlank()) return false
+
+        if (spoken.contains(heard) || heard.contains(spoken)) {
+            return true
+        }
+
+        val heardWords = heard.split(" ").filter { it.isNotBlank() }
+        val spokenWords = spoken.split(" ").filter { it.isNotBlank() }
+
+        if (heardWords.size < 4) return false
+
+        val matchingWords = heardWords.count { word ->
+            spokenWords.contains(word)
+        }
+
+        val similarity =
+            matchingWords.toFloat() / heardWords.size.toFloat()
+
+        return similarity >= 0.85f
+    }
 
     override fun onDestroy() {
-
         callActive = false
         ttsActive = false
         listening = false
@@ -389,7 +371,6 @@ class VoiceCallService : Service() {
         handler.removeCallbacksAndMessages(null)
 
         if (receiverRegistered) {
-
             try {
                 unregisterReceiver(controlReceiver)
             } catch (_: Exception) {
@@ -407,11 +388,8 @@ class VoiceCallService : Service() {
         recognizer = null
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-
             stopForeground(STOP_FOREGROUND_REMOVE)
-
         } else {
-
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
