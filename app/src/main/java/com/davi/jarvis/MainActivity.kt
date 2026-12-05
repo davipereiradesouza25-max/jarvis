@@ -249,13 +249,15 @@ class MainActivity : Activity() {
                         resumeCallListening()
                     }
 
-                    ask(phrase)
+                                       ask(phrase)
                 }
             }
         }
-    
+    }
+
     private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+        (value * resources.displayMetrics.density).toInt() 
+        
 
     /*
      * CONEXÃO DO SISTEMA DE SENTIMENTOS
