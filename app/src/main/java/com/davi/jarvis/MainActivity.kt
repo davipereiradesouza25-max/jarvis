@@ -1503,7 +1503,18 @@ private fun reservarPesquisaGoogle(): Boolean {
         if (key.isBlank()) {
             return Pair(null, "Chave do Gemini não configurada.")
         }
-
+if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
+    return Pair(
+        null,
+        "Limite diário atingido: a Molly permite até 90 solicitações de pesquisa por dia. Tente novamente amanhã."
+    )
+}
+if (usarPesquisaGoogle && !reservarPesquisaGoogle()) {
+    return Pair(
+        null,
+        "Limite diário atingido: a Molly permite até 90 solicitações de pesquisa por dia. Tente novamente amanhã."
+    )
+}
         var connection: HttpURLConnection? = null
 
         val answer = StringBuilder()
