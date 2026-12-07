@@ -1,3 +1,4 @@
+
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -166,22 +167,10 @@ class MainActivity : Activity() {
         "Responda em português do Brasil, em no máximo 3 frases curtas, " +
         "de forma simpática, sem markdown e sem asteriscos. " +
         "Converse naturalmente, como um assistente pessoal inteligente. " +
-        "Entenda perguntas feitas de maneira comum, sem exigir que Davi " +
-        "use frases como 'pesquise no Google' ou 'procure na internet'. " +
-        "Decida automaticamente quando uma pergunta precisa de informações " +
-        "atuais ou de consulta externa. " +
-        "Use o Google Search quando a pergunta depender de informações " +
-        "recentes, atualizadas ou que possam mudar, como cotação do dólar, " +
-        "clima atual, notícias, resultados de jogos, preços, horários, " +
-        "eventos recentes, situação econômica ou informações atuais " +
-        "sobre pessoas, empresas e serviços. " +
-        "Para conhecimentos gerais, explicações, cálculos, ideias, escrita " +
-        "e assuntos que não dependem de informações recentes, responda " +
-        "diretamente sem fazer uma pesquisa desnecessária. " +
-        "Nunca diga que pesquisou se não tiver realmente recebido resultados. " +
-        "Não invente notícias, valores, datas, resultados ou fontes. " +
-        "Quando utilizar a pesquisa e receber fontes, use essas fontes " +
-        "para fundamentar a resposta."
+        "Responda perguntas, explique assuntos, faça cálculos e ajude com ideias. " +
+        "Se a pergunta depender de informações atuais que você não consegue verificar, " +
+        "avise com honestidade que não tem consulta à internet disponível. " +
+        "Nunca invente notícias, valores, datas, resultados ou fontes."
 
     private val callReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -256,22 +245,6 @@ class MainActivity : Activity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
-        }
-    }
-
-    private fun pesquisarGoogle(consulta: String) {
-        try {
-            val url = "https://www.google.com/search?q=" +
-                Uri.encode(consulta)
-            startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            )
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Não foi possível fazer a pesquisa.",
-                Toast.LENGTH_SHORT
-            ).show()
         }
     }
 
@@ -1368,8 +1341,6 @@ class MainActivity : Activity() {
 
     private fun streamGemini(
         sys: String,
-        usarPesquisaGoogle: Boolean = false,
-        pesquisaDiretaLeve: Boolean = false,
         requestId: Int,
         onChunk: (String) -> Unit
     ): Pair<String?, String> {
@@ -1381,54 +1352,26 @@ class MainActivity : Activity() {
         }
 
         var connection: HttpURLConnection? = null
-
         val answer = StringBuilder()
-        val fontes = linkedMapOf<String, String>()
 
         try {
-
             if (!isRequestActive(requestId)) {
                 return Pair(null, "Solicitação interrompida.")
             }
 
             val contents = JSONArray()
 
-            if (pesquisaDiretaLeve) {
+            for (i in 0 until history.length()) {
+                val item = history.optJSONObject(i) ?: continue
+                val role = item.optString("role")
+                if (role != "user" && role != "model") continue
+                val parts = item.optJSONArray("parts") ?: continue
 
-                val ultimaMensagem = history.optJSONObject(
-                    history.length() - 1
+                contents.put(
+                    JSONObject()
+                        .put("role", role)
+                        .put("parts", parts)
                 )
-
-                val partes = ultimaMensagem?.optJSONArray("parts")
-
-                if (
-                    ultimaMensagem?.optString("role") == "user" &&
-                    partes != null
-                ) {
-                    contents.put(
-                        JSONObject()
-                            .put("role", "user")
-                            .put("parts", partes)
-                    )
-                }
-
-            } else {
-
-                for (i in 0 until history.length()) {
-
-                    val item = history.optJSONObject(i) ?: continue
-                    val role = item.optString("role")
-
-                    if (role != "user" && role != "model") continue
-
-                    val parts = item.optJSONArray("parts") ?: continue
-
-                    contents.put(
-                        JSONObject()
-                            .put("role", role)
-                            .put("parts", parts)
-                    )
-                }
             }
 
             val body = JSONObject()
@@ -1436,9 +1379,7 @@ class MainActivity : Activity() {
                     "system_instruction",
                     JSONObject().put(
                         "parts",
-                        JSONArray().put(
-                            JSONObject().put("text", sys)
-                        )
+                        JSONArray().put(JSONObject().put("text", sys))
                     )
                 )
                 .put("contents", contents)
@@ -1446,26 +1387,12 @@ class MainActivity : Activity() {
                     "generationConfig",
                     JSONObject()
                         .put("temperature", 0.7)
-                        .put(
-                            "maxOutputTokens",
-                            if (pesquisaDiretaLeve) 256 else 800
-                        )
+                        .put("maxOutputTokens", 800)
                         .put(
                             "thinkingConfig",
                             JSONObject().put("thinkingBudget", 0)
                         )
                 )
-
-            /*
-             * Quando a pesquisa está ativada, o Gemini recebe
-             * a ferramenta Google Search e decide se deve utilizá-la.
-             */
-            if (usarPesquisaGoogle) {
-    body.put(
-        "tools",
-        GoogleSearch.criarFerramenta()
-    )
-            }
 
             connection = URL(
                 "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
@@ -1479,12 +1406,7 @@ class MainActivity : Activity() {
             connection.connectTimeout = 150000
             connection.readTimeout = 30000
             connection.doOutput = true
-
-            connection.setRequestProperty(
-                "Content-Type",
-                "application/json"
-            )
-
+            connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("x-goog-api-key", key)
 
             connection.outputStream.use {
@@ -1498,28 +1420,18 @@ class MainActivity : Activity() {
             val code = connection.responseCode
 
             if (code !in 200..299) {
-
                 val err = connection.errorStream
                     ?.bufferedReader()?.use { it.readText() } ?: ""
-
-                return Pair(
-                    null,
-                    "Gemini HTTP $code: ${errMsg(err)}"
-                )
+                return Pair(null, "Gemini HTTP $code: ${errMsg(err)}")
             }
 
             connection.inputStream.bufferedReader().use { reader ->
-
                 while (true) {
-
                     if (!isRequestActive(requestId)) break
-
                     val line = reader.readLine() ?: break
-
                     if (!line.startsWith("data:")) continue
 
                     val data = line.removePrefix("data:").trim()
-
                     if (data.isEmpty()) continue
 
                     val candidate = JSONObject(data)
@@ -1527,39 +1439,12 @@ class MainActivity : Activity() {
                         ?.optJSONObject(0)
                         ?: continue
 
-                    val chunks = candidate
-                        .optJSONObject("groundingMetadata")
-                        ?.optJSONArray("groundingChunks")
-
-                    if (chunks != null) {
-
-                        for (i in 0 until chunks.length()) {
-
-                            val web = chunks.optJSONObject(i)
-                                ?.optJSONObject("web") ?: continue
-
-                            val uri = web.optString("uri")
-                            val title = web.optString("title")
-
-                            if (
-                                uri.startsWith("https://") ||
-                                uri.startsWith("http://")
-                            ) {
-
-                                fontes[uri] = title.ifBlank {
-                                    "Fonte"
-                                }
-                            }
-                        }
-                    }
-
                     val parts = candidate
                         .optJSONObject("content")
                         ?.optJSONArray("parts")
                         ?: continue
 
                     for (i in 0 until parts.length()) {
-
                         answer.append(
                             parts.optJSONObject(i)?.optString("text") ?: ""
                         )
@@ -1576,38 +1461,18 @@ class MainActivity : Activity() {
             }
 
             val texto = answer.toString().trim()
-
             if (texto.isBlank()) {
                 return Pair(null, "Gemini retornou uma resposta vazia.")
             }
 
-            val respostaFinal = buildString {
-
-                append(texto)
-
-                if (usarPesquisaGoogle && fontes.isNotEmpty()) {
-
-                    append("\n\nFontes consultadas:\n")
-
-                    fontes.entries.take(5).forEachIndexed { index, fonte ->
-
-                        append(
-                            "${index + 1}. ${fonte.value}: ${fonte.key}\n"
-                        )
-                    }
-                }
-            }
-
-            return Pair(respostaFinal, "")
+            return Pair(texto, "")
 
         } catch (e: Exception) {
-
             if (!isRequestActive(requestId)) {
                 return Pair(null, "Solicitação interrompida.")
             }
 
             val partial = answer.toString().trim()
-
             if (partial.isNotBlank()) {
                 return Pair(partial, "")
             }
@@ -1618,9 +1483,7 @@ class MainActivity : Activity() {
             )
 
         } finally {
-
             if (connection != null) {
-
                 clearConnection(connection)
                 connection.disconnect()
             }
@@ -1743,156 +1606,6 @@ class MainActivity : Activity() {
         }
     }
     
-    private fun pesquisarComGoogle(
-        consulta: String,
-        mensagemOriginal: String
-    ) {
-
-        if (busy) {
-            status.text = "Aguarde, estou respondendo."
-            resumeCallListening()
-            return
-        }
-
-        if (geminiKey().isBlank()) {
-            addMessage(
-                "Molly",
-                "A pesquisa inteligente precisa de uma chave do Gemini configurada.",
-                false
-            )
-            resumeCallListening()
-            return
-        }
-
-        val requestId = beginRequest()
-
-        busy = true
-        status.text = "Pesquisando na internet..."
-
-        addMessage("VOCÊ", mensagemOriginal, true)
-
-        addTurn(
-            "user",
-            "Pesquise na internet: $consulta"
-        )
-
-        Thread {
-            try {
-                val instrucao =
-                    "Você é Molly, assistente pessoal do Davi. " +
-                    "Pesquise usando o Google Search. " +
-                    "Responda em português do Brasil, de forma objetiva. " +
-                    "Não invente valores nem fontes. " +
-                    "Apresente os links das fontes quando disponíveis."
-
-                var liveView: TextView? = null
-
-                val resultado = streamGemini(
-                    instrucao,
-                    usarPesquisaGoogle = true,
-                    pesquisaDiretaLeve = true,
-                    requestId = requestId
-                ) { parcial ->
-
-                    runOnUiThread {
-                        if (!isRequestActive(requestId)) {
-                            return@runOnUiThread
-                        }
-
-                        if (liveView == null) {
-                            addMessage(
-                                "Molly",
-                                parcial,
-                                false
-                            )
-
-                            val bubble = chatArea.getChildAt(
-                                chatArea.childCount - 1
-                            ) as? LinearLayout
-
-                            liveView =
-                                bubble?.getChildAt(1) as? TextView
-
-                        } else {
-                            liveView?.text = parcial
-                        }
-
-                        chatScroll.post {
-                            chatScroll.fullScroll(View.FOCUS_DOWN)
-                        }
-                    }
-                }
-
-                if (!isRequestActive(requestId)) {
-                    return@Thread
-                }
-
-                val resposta = resultado.first
-
-                if (resposta != null) {
-                    addTurn("model", resposta)
-                    saveMemory(mensagemOriginal, resposta)
-                }
-
-                runOnUiThread {
-                    if (!isRequestActive(requestId)) {
-                        return@runOnUiThread
-                    }
-
-                    busy = false
-
-                    if (resposta != null) {
-                        if (liveView == null) {
-                            addMessage(
-                                "Molly",
-                                resposta,
-                                false
-                            )
-                        } else {
-                            liveView?.text = resposta
-                        }
-
-                        status.text = "Pesquisa concluída."
-
-                        speak(
-                            resposta.substringBefore(
-                                "\n\nFontes consultadas:"
-                            )
-                        )
-
-                    } else {
-                        addMessage(
-                            "SISTEMA",
-                            "Não consegui pesquisar: ${resultado.second}",
-                            false
-                        )
-
-                        status.text = "Falha na pesquisa."
-                        resumeCallListening()
-                    }
-                }
-
-            } catch (e: Exception) {
-                runOnUiThread {
-                    if (!isRequestActive(requestId)) {
-                        return@runOnUiThread
-                    }
-
-                    busy = false
-                    status.text = "Erro na pesquisa."
-
-                    addMessage(
-                        "SISTEMA",
-                        "Erro: ${e.message ?: e.javaClass.simpleName}",
-                        false
-                    )
-
-                    resumeCallListening()
-                }
-            }
-        }.start()
-    }
-
     // ---------- PROCESSAMENTO DAS MENSAGENS ----------
 
     private fun ask(text: String) {
@@ -1921,14 +1634,6 @@ class MainActivity : Activity() {
 
                 status.text = "Comando executado."
                 resumeCallListening()
-                return
-            }
-
-            JarvisBrain.TipoAcao.PESQUISAR_GOOGLE -> {
-                pesquisarComGoogle(
-                    comando.conteudo,
-                    text
-                )
                 return
             }
 
@@ -2018,17 +1723,11 @@ class MainActivity : Activity() {
 
                 var liveView: TextView? = null
 
-                /*
-                 * PRIMEIRA TENTATIVA: GEMINI
-                 *
-                 * O Google Search fica disponível para o Gemini decidir
-                 * quando uma pergunta precisa de pesquisa.
-                 */
+                // PRIMEIRA TENTATIVA: GEMINI
                 if (geminiKey().isNotBlank()) {
                     result = streamGemini(
                         system,
-                        usarPesquisaGoogle = true,
-                        requestId = requestId
+                        requestId
                     ) { partial ->
 
                         runOnUiThread {
