@@ -462,77 +462,93 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun addMessage(
-        speaker: String,
-        message: String,
-        user: Boolean,
-        providerMarker: String? = null
-    ): LinearLayout {
+   
+private fun addMessage(
+    speaker: String,
+    message: String,
+    user: Boolean,
+    providerMarker: String? = null
+): LinearLayout {
 
-        val bubble = LinearLayout(this).apply {
+    val bubbleWidth = (
+        resources.displayMetrics.widthPixels * 0.78f
+    ).toInt()
 
-            orientation = LinearLayout.VERTICAL
+    val bubble = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
 
-            background = rounded(
-                if (user) Color.rgb(18, 65, 95) else PANEL,
-                14
-            )
-
-            setPadding(
-                dp(12),
-                dp(9),
-                dp(12),
-                dp(9)
-            )
-        }
-
-        val name = label(
-            speaker,
-            10f,
-            if (user) CYAN else Color.rgb(110, 220, 255),
-            true
+        background = rounded(
+            if (user) Color.rgb(18, 65, 95) else PANEL,
+            14
         )
 
-        val content = label(message, 13f, WHITE)
+        setPadding(
+            dp(12),
+            dp(9),
+            dp(12),
+            dp(9)
+        )
+    }
 
-        content.autoLinkMask = Linkify.WEB_URLS
-        content.linksClickable = true
-        content.movementMethod = LinkMovementMethod.getInstance()
-        content.setLinkTextColor(CYAN)
+    val name = label(
+        speaker,
+        10f,
+        if (user) CYAN else Color.rgb(110, 220, 255),
+        true
+    )
 
-        content.setPadding(
+    val content = label(message, 13f, WHITE).apply {
+        autoLinkMask = Linkify.WEB_URLS
+        linksClickable = true
+        movementMethod = LinkMovementMethod.getInstance()
+        setLinkTextColor(CYAN)
+
+        setLineSpacing(dp(3).toFloat(), 1f)
+
+        setPadding(
             0,
             dp(4),
             0,
             0
         )
 
-        content.maxWidth =
-            (resources.displayMetrics.widthPixels * 0.78f).toInt()
+        maxWidth = bubbleWidth - dp(24)
+    }
 
-        bubble.addView(name)
-        bubble.addView(content)
+    bubble.addView(name)
 
-        if (!providerMarker.isNullOrBlank()) {
-            addProviderMark(bubble, providerMarker)
-        }
-
-        val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
+    bubble.addView(
+        content,
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+    )
 
-        params.bottomMargin = dp(8)
-        params.gravity = if (user) Gravity.END else Gravity.START
-
-        chatArea.addView(bubble, params)
-
-        chatScroll.post {
-            chatScroll.fullScroll(View.FOCUS_DOWN)
-        }
-
-        return bubble
+    if (!providerMarker.isNullOrBlank()) {
+        addProviderMark(bubble, providerMarker)
     }
+
+    val params = LinearLayout.LayoutParams(
+        bubbleWidth,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    params.bottomMargin = dp(8)
+    params.gravity = if (user) {
+        Gravity.END
+    } else {
+        Gravity.START
+    }
+
+    chatArea.addView(bubble, params)
+
+    chatScroll.post {
+        chatScroll.fullScroll(View.FOCUS_DOWN)
+    }
+
+    return bubble
+}
 
     private fun addProviderMark(
         bubble: LinearLayout?,
