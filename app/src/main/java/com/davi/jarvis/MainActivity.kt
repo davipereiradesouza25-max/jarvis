@@ -3,6 +3,7 @@ package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
 import com.davi.jarvis.ui.MollyInterface
+import com.davi.jarvis.pesquisa.GoogleWebSearch
 import android.widget.Toast
 import android.Manifest
 import android.app.Activity
@@ -113,6 +114,7 @@ class SphereView(context: Context) : View(context) {
 
 class MainActivity : Activity() {
     private val jarvisBrain = JarvisBrain()
+    private val googleWebSearch = GoogleWebSearch()
     private lateinit var mollyInterface: MollyInterface
     private lateinit var sphere: Sphere3DView
 
@@ -168,8 +170,8 @@ class MainActivity : Activity() {
         "de forma simpática, sem markdown e sem asteriscos. " +
         "Converse naturalmente, como um assistente pessoal inteligente. " +
         "Responda perguntas, explique assuntos, faça cálculos e ajude com ideias. " +
-        "Se a pergunta depender de informações atuais que você não consegue verificar, " +
-        "avise com honestidade que não tem consulta à internet disponível. " +
+        "Quando receber resultados de pesquisa, use-os como base e apresente os links das fontes. " +
+        "Se uma pesquisa solicitada falhar ou não trouxer fontes suficientes, avise com honestidade. " +
         "Nunca invente notícias, valores, datas, resultados ou fontes."
 
     private val callReceiver = object : BroadcastReceiver() {
@@ -220,6 +222,45 @@ class MainActivity : Activity() {
         return systemPrompt +
             "\n\n" +
             emotionalInstruction
+    }
+
+    /*
+     * Identifica pedidos de pesquisa na internet.
+     * A consulta acontece na thread de trabalho, sem abrir navegador.
+     */
+    private fun devePesquisar(mensagem: String): Boolean {
+        val normalizada = java.text.Normalizer.normalize(
+            mensagem.lowercase(Locale("pt", "BR")),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "")
+
+        val gatilhos = listOf(
+            "pesquise",
+            "pesquisa",
+            "pesquisar",
+            "procure",
+            "procura",
+            "busque",
+            "busca",
+            "na internet",
+            "online",
+            "noticias de hoje",
+            "noticia de hoje",
+            "ultimas noticias",
+            "ultima noticia",
+            "mais recente",
+            "atualmente",
+            "hoje",
+            "agora",
+            "cotacao",
+            "preco atual",
+            "previsao do tempo",
+            "clima",
+            "resultado do jogo",
+            "placar"
+        )
+
+        return gatilhos.any { normalizada.contains(it) }
     }
 
     private fun abrirChrome() {
@@ -998,7 +1039,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- CONTROLE DE CANCELAMENTO DAS RESPOSTAS ----------
+// ---------- CONTROLE DE CANCELAMENTO DAS RESPOSTAS ----------
 
     private fun beginRequest(): Int {
 
@@ -1706,11 +1747,43 @@ class MainActivity : Activity() {
                  * à conversa normal.
                  */
                 val baseSystem = emotionalSystemPrompt(text)
+                val precisaPesquisar = devePesquisar(text)
+
+                var contextoPesquisa = ""
+
+                if (precisaPesquisar) {
+                    runOnUiThread {
+                        if (isRequestActive(requestId)) {
+                            status.text = "Pesquisando na internet..."
+                        }
+                    }
+
+                    val pesquisa = googleWebSearch.pesquisar(
+                        pergunta = text,
+                        quantidade = 5
+                    )
+
+                    contextoPesquisa = if (pesquisa.success) {
+                        "\n\n" +
+                            "PESQUISA NA INTERNET — RESULTADOS ENCONTRADOS:\n" +
+                            pesquisa.paraContextoDaMolly() +
+                            "\nUse esses resultados com cuidado. Não invente informações " +
+                            "que não estejam apoiadas neles e inclua os links relevantes."
+                    } else {
+                        "\n\n" +
+                            "PESQUISA NA INTERNET — NÃO CONCLUÍDA:\n" +
+                            (pesquisa.error ?: "Não foi possível obter resultados.") +
+                            "\nInforme que não conseguiu verificar a informação pela pesquisa. " +
+                            "Não diga que pesquisou e não invente resultados ou fontes."
+                    }
+                }
+
+                val baseComPesquisa = baseSystem + contextoPesquisa
 
                 val system = if (memory.isBlank()) {
-                    baseSystem
+                    baseComPesquisa
                 } else {
-                    baseSystem +
+                    baseComPesquisa +
                         "\n\nMemória de conversas anteriores. " +
                         "Use somente quando for relevante:\n" +
                         memory
@@ -1776,11 +1849,9 @@ class MainActivity : Activity() {
                     val geminiError = result.second
 
                     val systemGroq = system +
-                        "\n\nNeste modo, você não tem acesso direto à pesquisa " +
-                        "ao vivo. Se a pergunta depender de informações atuais " +
-                        "que não estejam no histórico, explique que não conseguiu " +
-                        "confirmar esses dados. Nunca invente cotações, notícias, " +
-                        "clima, resultados esportivos ou acontecimentos recentes."
+                        "\n\nUse também os resultados da pesquisa incluídos no contexto, " +
+                        "quando existirem. Se a pesquisa não foi concluída, deixe isso " +
+                        "claro e não invente informações ou fontes."
 
                     val groqResult = callGroq(
                         systemGroq,
