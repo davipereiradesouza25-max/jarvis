@@ -1,4 +1,3 @@
-
 package com.davi.jarvis.pesquisa
 
 import android.net.Uri
@@ -36,11 +35,9 @@ data class GoogleSearchResponse(
 
             results.forEachIndexed { index, item ->
                 appendLine("${index + 1}. ${item.title}")
-
                 if (item.snippet.isNotBlank()) {
                     appendLine("Resumo: ${item.snippet}")
                 }
-
                 appendLine("Link: ${item.url}")
                 appendLine()
             }
@@ -52,7 +49,6 @@ class GoogleWebSearch {
 
     companion object {
         private const val MIN_INTERVAL_MS = 5000L
-
         private val rateLock = Any()
         private var lastRequestTime = 0L
     }
@@ -73,7 +69,6 @@ class GoogleWebSearch {
         pergunta: String,
         quantidade: Int = 5
     ): GoogleSearchResponse {
-
         val query = pergunta.trim()
 
         if (query.isBlank()) {
@@ -84,9 +79,7 @@ class GoogleWebSearch {
             )
         }
 
-        val permitida = verificarIntervalo()
-
-        if (!permitida) {
+        if (!verificarIntervalo()) {
             return GoogleSearchResponse(
                 success = false,
                 query = query,
@@ -97,16 +90,11 @@ class GoogleWebSearch {
         var connection: HttpURLConnection? = null
 
         return try {
-            val limite = quantidade.coerceIn(1, 10)
-
-            val encodedQuery = URLEncoder.encode(
-                query,
-                "UTF-8"
-            )
-
+            val limit = quantidade.coerceIn(1, 10)
+            val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val address =
                 "https://www.google.com/search?q=$encodedQuery" +
-                "&num=$limite&hl=pt-BR"
+                "&num=$limit&hl=pt-BR"
 
             connection = URL(address)
                 .openConnection() as HttpURLConnection
@@ -117,17 +105,14 @@ class GoogleWebSearch {
                 readTimeout = 15000
                 useCaches = false
                 instanceFollowRedirects = true
-
                 setRequestProperty(
                     "User-Agent",
                     "MollyAndroid/1.0 (Android; automatic search)"
                 )
-
                 setRequestProperty(
                     "Accept",
                     "text/html,application/xhtml+xml"
                 )
-
                 setRequestProperty(
                     "Accept-Language",
                     "pt-BR,pt;q=0.9"
@@ -135,7 +120,6 @@ class GoogleWebSearch {
             }
 
             val code = connection.responseCode
-
             if (code !in 200..299) {
                 return GoogleSearchResponse(
                     success = false,
@@ -160,11 +144,7 @@ class GoogleWebSearch {
                 )
             }
 
-            val results = extrairResultados(
-                html,
-                limite
-            )
-
+            val results = extrairResultados(html, limit)
             if (results.isEmpty()) {
                 return GoogleSearchResponse(
                     success = false,
@@ -178,7 +158,6 @@ class GoogleWebSearch {
                 query = query,
                 results = results
             )
-
         } catch (e: Exception) {
             GoogleSearchResponse(
                 success = false,
@@ -192,154 +171,118 @@ class GoogleWebSearch {
 
     private fun verificarIntervalo(): Boolean {
         synchronized(rateLock) {
-            val agora = System.currentTimeMillis()
-
-            if (agora - lastRequestTime < MIN_INTERVAL_MS) {
-                return false
-            }
-
-            lastRequestTime = agora
+            val now = System.currentTimeMillis()
+            if (now - lastRequestTime < MIN_INTERVAL_MS) return false
+            lastRequestTime = now
             return true
         }
     }
 
     private fun extrairResultados(
         html: String,
-        limite: Int
+        limit: Int
     ): List<GoogleSearchResult> {
-
         val snippets = snippetRegex.findAll(html)
             .map { limparHtml(it.groupValues[1]) }
             .toList()
 
-        val encontrados = mutableListOf<GoogleSearchResult>()
-        val linksUsados = mutableSetOf<String>()
+        val found = mutableListOf<GoogleSearchResult>()
+        val usedLinks = mutableSetOf<String>()
 
         for (match in anchorRegex.findAll(html)) {
             val href = match.groupValues[2]
-            val conteudo = match.groupValues[3]
+            val content = match.groupValues[3]
+            val titleHtml = headingRegex.find(content)
+                ?.groupValues?.get(1) ?: continue
+            val title = limparHtml(titleHtml)
+            if (title.length < 3) continue
 
-            val tituloHtml = headingRegex
-                .find(conteudo)
-                ?.groupValues
-                ?.get(1)
-                ?: continue
+            val link = normalizarLink(href) ?: continue
+            if (!usedLinks.add(link)) continue
 
-            val titulo = limparHtml(tituloHtml)
-
-            if (titulo.length < 3) continue
-
-            val link = normalizarLink(href)
-                ?: continue
-
-            if (!linksUsados.add(link)) continue
-
-            val resumo = snippets.getOrNull(encontrados.size)
-                ?: ""
-
-            encontrados.add(
+            val snippet = snippets.getOrNull(found.size) ?: ""
+            found.add(
                 GoogleSearchResult(
-                    title = titulo,
+                    title = title,
                     url = link,
-                    snippet = resumo
+                    snippet = snippet
                 )
             )
 
-            if (encontrados.size >= limite) break
+            if (found.size >= limit) break
         }
 
-        return encontrados
+        return found
     }
 
-    private fun normalizarLink(
-        endereco: String
-    ): String? {
-
-        val limpo = decodeHtml(endereco.trim())
-
+    private fun normalizarLink(endereco: String): String? {
+        val clean = decodeHtml(endereco.trim())
         val uri = try {
-            if (limpo.startsWith("/")) {
-                Uri.parse("https://www.google.com$limpo")
+            if (clean.startsWith("/")) {
+                Uri.parse("https://www.google.com$clean")
             } else {
-                Uri.parse(limpo)
+                Uri.parse(clean)
             }
         } catch (_: Exception) {
             return null
         }
 
-        var destino = uri.toString()
+        var destination = uri.toString()
         var host = uri.host?.lowercase() ?: return null
 
-        val dominioGoogle =
+        val isGoogleDomain =
             host == "google.com" ||
             host.endsWith(".google.com") ||
             host == "google.com.br" ||
             host.endsWith(".google.com.br")
 
-        if (dominioGoogle) {
-            val redirecionado =
-                uri.getQueryParameter("q")
-                    ?: uri.getQueryParameter("url")
-                    ?: return null
-
-            destino = redirecionado
-
-            val destinoUri = Uri.parse(destino)
-            host = destinoUri.host?.lowercase() ?: return null
+        if (isGoogleDomain) {
+            destination = uri.getQueryParameter("q")
+                ?: uri.getQueryParameter("url")
+                ?: return null
+            host = Uri.parse(destination).host?.lowercase() ?: return null
         }
 
-        if (!destino.startsWith("https://") &&
-            !destino.startsWith("http://")) {
-            return null
-        }
+        if (!destination.startsWith("https://") &&
+            !destination.startsWith("http://")) return null
 
-        if (host == "google.com" ||
+        if (
+            host == "google.com" ||
             host.endsWith(".google.com") ||
             host == "google.com.br" ||
             host.endsWith(".google.com.br") ||
-            host == "webcache.googleusercontent.com") {
-            return null
-        }
+            host == "webcache.googleusercontent.com"
+        ) return null
 
-        return destino
+        return destination
     }
 
     private fun paginaBloqueada(html: String): Boolean {
-        val texto = html.lowercase()
-
-        return texto.contains("unusual traffic") ||
-            texto.contains("automated queries") ||
-            texto.contains("g-recaptcha") ||
-            texto.contains("/sorry/") ||
-            texto.contains("consent.google.com")
+        val text = html.lowercase()
+        return text.contains("unusual traffic") ||
+            text.contains("automated queries") ||
+            text.contains("g-recaptcha") ||
+            text.contains("/sorry/") ||
+            text.contains("consent.google.com")
     }
 
-    private fun limparHtml(valor: String): String {
-        val semScripts = valor
-            .replace(
-                Regex("""(?is)<script\b.*?</script>"""),
-                ""
-            )
-            .replace(
-                Regex("""(?is)<style\b.*?</style>"""),
-                ""
-            )
+    private fun limparHtml(value: String): String {
+        val withoutScripts = value
+            .replace(Regex("""(?is)<script\b.*?</script>"""), "")
+            .replace(Regex("""(?is)<style\b.*?</style>"""), "")
 
-        return decodeHtml(semScripts)
+        return decodeHtml(withoutScripts)
             .replace(Regex("""(?is)<[^>]+>"""), " ")
-            .replace(Regex("""\s+"""), " ")
+            .replace(Regex("\s+"), " ")
             .trim()
     }
 
-    private fun decodeHtml(valor: String): String {
+    private fun decodeHtml(value: String): String {
         return if (Build.VERSION.SDK_INT >= 24) {
-            Html.fromHtml(
-                valor,
-                Html.FROM_HTML_MODE_LEGACY
-            ).toString()
+            Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString()
         } else {
             @Suppress("DEPRECATION")
-            Html.fromHtml(valor).toString()
+            Html.fromHtml(value).toString()
         }
     }
 }
