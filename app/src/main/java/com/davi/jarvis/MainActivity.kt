@@ -1,4 +1,3 @@
-
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -363,7 +362,7 @@ class MainActivity : Activity() {
             }
         }
     }
-    
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -462,7 +461,7 @@ class MainActivity : Activity() {
         )
     }
 
-   
+
 private fun addMessage(
     speaker: String,
     message: String,
@@ -671,7 +670,7 @@ private fun addMessage(
 
         startActivityForResult(i, 42)
     }
-    
+
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -1115,8 +1114,7 @@ private fun addMessage(
     private fun isRequestActive(requestId: Int): Boolean {
         return requestId == activeRequestId
     }
-
-    private fun attachConnection(
+        private fun attachConnection(
         requestId: Int,
         connection: HttpURLConnection
     ): Boolean {
@@ -1309,7 +1307,7 @@ private fun addMessage(
         } catch (e: Exception) {
         }
     }
-    
+
     // ---------- HISTÓRICO E CONEXÕES ----------
 
     private fun addTurn(
@@ -1806,7 +1804,7 @@ private fun addMessage(
             }
         }
     }
-    
+
     // ---------- PROCESSAMENTO DAS MENSAGENS ----------
 
     private fun ask(text: String) {
