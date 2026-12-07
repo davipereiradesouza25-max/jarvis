@@ -115,6 +115,7 @@ class SphereView(context: Context) : View(context) {
 class MainActivity : Activity() {
     private val jarvisBrain = JarvisBrain()
     private val googleWebSearch = GoogleWebSearch()
+    private val geminiModelRouter = GeminiModelRouter()
     private lateinit var mollyInterface: MollyInterface
     private lateinit var sphere: Sphere3DView
 
@@ -464,8 +465,9 @@ class MainActivity : Activity() {
     private fun addMessage(
         speaker: String,
         message: String,
-        user: Boolean
-    ) {
+        user: Boolean,
+        providerMarker: String? = null
+    ): LinearLayout {
 
         val bubble = LinearLayout(this).apply {
 
@@ -511,6 +513,10 @@ class MainActivity : Activity() {
         bubble.addView(name)
         bubble.addView(content)
 
+        if (!providerMarker.isNullOrBlank()) {
+            addProviderMark(bubble, providerMarker)
+        }
+
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -524,6 +530,42 @@ class MainActivity : Activity() {
         chatScroll.post {
             chatScroll.fullScroll(View.FOCUS_DOWN)
         }
+
+        return bubble
+    }
+
+    private fun addProviderMark(
+        bubble: LinearLayout?,
+        marker: String?
+    ) {
+
+        if (bubble == null || marker.isNullOrBlank()) {
+            return
+        }
+
+        val markView = label(
+            marker,
+            8f,
+            Color.rgb(95, 125, 145),
+            false
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(
+                0,
+                dp(2),
+                dp(2),
+                0
+            )
+        }
+
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.END
+        }
+
+        bubble.addView(markView, params)
     }
 
     private fun initializeVoice() {
@@ -1392,6 +1434,95 @@ class MainActivity : Activity() {
             return Pair(null, "Chave do Gemini não configurada.")
         }
 
+        val discovery = geminiModelRouter.discover(key)
+
+        if (discovery.models.isEmpty()) {
+            return Pair(
+                null,
+                discovery.error ?: "Nenhum modelo Gemini disponível."
+            )
+        }
+
+        var lastError = "Nenhum modelo conseguiu responder."
+
+        // Testa no máximo três modelos disponíveis para esta chave.
+        for (model in discovery.models.take(3)) {
+
+            if (!isRequestActive(requestId)) {
+                return Pair(null, "Solicitação interrompida.")
+            }
+
+            var attempt = 0
+
+            while (attempt < 2) {
+
+                val result = streamGeminiWithModel(
+                    sys = sys,
+                    apiKey = key,
+                    model = model,
+                    requestId = requestId,
+                    onChunk = onChunk
+                )
+
+                if (result.first != null) {
+                    geminiModelRouter.rememberSuccessfulModel(model)
+                    return result
+                }
+
+                lastError = result.second
+
+                val code = Regex(
+                    """Gemini HTTP (\d+)"""
+                ).find(lastError)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull()
+
+                // Uma segunda tentativa curta para sobrecarga temporária.
+                if (code == 503 && attempt == 0) {
+                    attempt++
+
+                    try {
+                        Thread.sleep(900)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        return Pair(null, "Solicitação interrompida.")
+                    }
+
+                    continue
+                }
+
+                // Só muda de modelo em falhas que podem ser específicas do modelo.
+                if (
+                    code == 404 ||
+                    code == 500 ||
+                    code == 502 ||
+                    code == 503 ||
+                    code == 504
+                ) {
+                    break
+                }
+
+                // Chave inválida, permissão, limite ou pedido inválido:
+                // mudar o modelo não resolveria esses problemas.
+                return result
+            }
+        }
+
+        return Pair(
+            null,
+            "Todos os modelos Gemini testados falharam. Último erro: $lastError"
+        )
+    }
+
+    private fun streamGeminiWithModel(
+        sys: String,
+        apiKey: String,
+        model: String,
+        requestId: Int,
+        onChunk: (String) -> Unit
+    ): Pair<String?, String> {
+
         var connection: HttpURLConnection? = null
         val answer = StringBuilder()
 
@@ -1429,26 +1560,24 @@ class MainActivity : Activity() {
                     JSONObject()
                         .put("temperature", 0.7)
                         .put("maxOutputTokens", 800)
-                        .put(
-                            "thinkingConfig",
-                            JSONObject().put("thinkingBudget", 0)
-                        )
                 )
 
-            connection = URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
-            ).openConnection() as HttpURLConnection
+            val address = geminiModelRouter.buildStreamingUrl(model)
+
+            connection = URL(address)
+                .openConnection() as HttpURLConnection
 
             if (!attachConnection(requestId, connection)) {
                 return Pair(null, "Solicitação interrompida.")
             }
 
             connection.requestMethod = "POST"
-            connection.connectTimeout = 150000
-            connection.readTimeout = 30000
+            connection.connectTimeout = 30000
+            connection.readTimeout = 45000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("x-goog-api-key", key)
+            connection.setRequestProperty("Accept", "text/event-stream")
+            connection.setRequestProperty("x-goog-api-key", apiKey)
 
             connection.outputStream.use {
                 it.write(body.toString().toByteArray(Charsets.UTF_8))
@@ -1463,19 +1592,29 @@ class MainActivity : Activity() {
             if (code !in 200..299) {
                 val err = connection.errorStream
                     ?.bufferedReader()?.use { it.readText() } ?: ""
-                return Pair(null, "Gemini HTTP $code: ${errMsg(err)}")
+                return Pair(
+                    null,
+                    "Gemini HTTP $code no modelo $model: ${errMsg(err)}"
+                )
             }
 
             connection.inputStream.bufferedReader().use { reader ->
                 while (true) {
                     if (!isRequestActive(requestId)) break
+
                     val line = reader.readLine() ?: break
                     if (!line.startsWith("data:")) continue
 
                     val data = line.removePrefix("data:").trim()
-                    if (data.isEmpty()) continue
+                    if (data.isEmpty() || data == "[DONE]") continue
 
-                    val candidate = JSONObject(data)
+                    val json = try {
+                        JSONObject(data)
+                    } catch (_: Exception) {
+                        continue
+                    }
+
+                    val candidate = json
                         .optJSONArray("candidates")
                         ?.optJSONObject(0)
                         ?: continue
@@ -1501,12 +1640,16 @@ class MainActivity : Activity() {
                 return Pair(null, "Solicitação interrompida.")
             }
 
-            val texto = answer.toString().trim()
-            if (texto.isBlank()) {
-                return Pair(null, "Gemini retornou uma resposta vazia.")
+            val finalAnswer = answer.toString().trim()
+
+            if (finalAnswer.isBlank()) {
+                return Pair(
+                    null,
+                    "Gemini não retornou texto no modelo $model."
+                )
             }
 
-            return Pair(texto, "")
+            return Pair(finalAnswer, "")
 
         } catch (e: Exception) {
             if (!isRequestActive(requestId)) {
@@ -1520,7 +1663,8 @@ class MainActivity : Activity() {
 
             return Pair(
                 null,
-                "Gemini: ${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
+                "Gemini no modelo $model: " +
+                    "${e.javaClass.simpleName}: ${e.message ?: "erro desconhecido"}"
             )
 
         } finally {
@@ -1795,6 +1939,8 @@ class MainActivity : Activity() {
                 )
 
                 var liveView: TextView? = null
+                var liveBubble: LinearLayout? = null
+                var providerUsed: String? = null
 
                 // PRIMEIRA TENTATIVA: GEMINI
                 if (geminiKey().isNotBlank()) {
@@ -1809,18 +1955,14 @@ class MainActivity : Activity() {
                             }
 
                             if (liveView == null) {
-                                addMessage(
+                                liveBubble = addMessage(
                                     "Molly",
                                     partial,
                                     false
                                 )
 
-                                val bubble = chatArea.getChildAt(
-                                    chatArea.childCount - 1
-                                ) as? LinearLayout
-
                                 liveView =
-                                    bubble?.getChildAt(1) as? TextView
+                                    liveBubble?.getChildAt(1) as? TextView
 
                             } else {
                                 liveView?.text = partial
@@ -1830,6 +1972,10 @@ class MainActivity : Activity() {
                                 chatScroll.fullScroll(View.FOCUS_DOWN)
                             }
                         }
+                    }
+
+                    if (result.first != null) {
+                        providerUsed = "i"
                     }
                 }
 
@@ -1863,6 +2009,7 @@ class MainActivity : Activity() {
                     }
 
                     result = if (groqResult.first != null) {
+                        providerUsed = "Q"
                         groqResult
                     } else {
                         Pair(
@@ -1909,10 +2056,12 @@ class MainActivity : Activity() {
                             addMessage(
                                 "Molly",
                                 answer,
-                                false
+                                false,
+                                providerUsed
                             )
                         } else {
                             liveView?.text = answer
+                            addProviderMark(liveBubble, providerUsed)
                         }
 
                         status.text = "Resposta recebida."
