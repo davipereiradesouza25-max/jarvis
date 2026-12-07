@@ -273,7 +273,7 @@ class GoogleWebSearch {
 
         return decodeHtml(withoutScripts)
             .replace(Regex("""(?is)<[^>]+>"""), " ")
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
     }
 
