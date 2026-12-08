@@ -3,6 +3,14 @@ package com.davi.jarvis
 import com.davi.jarvis.cerebro.JarvisBrain
 import com.davi.jarvis.ui.MollyInterface
 import com.davi.jarvis.pesquisa.GoogleWebSearch
+import com.davi.jarvis.pesquisa.SearchEngine
+import com.davi.jarvis.pesquisa.SearchResponse
+import com.davi.jarvis.pesquisa.SearchResult
+import com.davi.jarvis.pesquisa.DeepSearch
+import com.davi.jarvis.pesquisa.ContentExtractor
+import com.davi.jarvis.pesquisa.SourceVerifier
+import com.davi.jarvis.pesquisa.SearchRetry
+import com.davi.jarvis.pesquisa.SearchMemory
 import android.widget.Toast
 import android.Manifest
 import android.app.Activity
@@ -114,6 +122,15 @@ class SphereView(context: Context) : View(context) {
 class MainActivity : Activity() {
     private val jarvisBrain = JarvisBrain()
     private val googleWebSearch = GoogleWebSearch()
+    private val searchEngine = SearchEngine()
+    private val contentExtractor = ContentExtractor()
+    private val sourceVerifier = SourceVerifier()
+    private val searchRetry = SearchRetry(maxAttempts = 2, delayBetweenAttempts = 1000L)
+    private val deepSearch = DeepSearch(
+        searchEngine = searchEngine,
+        contentExtractor = contentExtractor
+    )
+    private val searchMemory by lazy { SearchMemory(applicationContext) }
     private val geminiModelRouter = GeminiModelRouter()
     private lateinit var mollyInterface: MollyInterface
     private lateinit var sphere: Sphere3DView
@@ -261,6 +278,150 @@ class MainActivity : Activity() {
         )
 
         return gatilhos.any { normalizada.contains(it) }
+    }
+
+
+    /*
+     * A pesquisa profunda só é ativada quando o usuário pede
+     * explicitamente uma investigação detalhada.
+     */
+    private fun deveFazerPesquisaProfunda(mensagem: String): Boolean {
+        val normalizada = java.text.Normalizer.normalize(
+            mensagem.lowercase(Locale("pt", "BR")),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "")
+
+        val gatilhos = listOf(
+            "pesquisa profunda",
+            "pesquise profundamente",
+            "pesquisa detalhada",
+            "pesquisa completa",
+            "investigacao profunda",
+            "investigacao aprofundada",
+            "investigue profundamente",
+            "deep search"
+        )
+
+        return gatilhos.any { normalizada.contains(it) }
+    }
+
+    /*
+     * Junta o buscador geral já existente com as fontes independentes
+     * do SearchEngine. O método é síncrono e deve continuar sendo
+     * chamado somente na thread de trabalho criada por ask().
+     */
+    private fun executarMollySearch(
+        pergunta: String,
+        pesquisaProfunda: Boolean
+    ): String {
+        val query = pergunta.trim()
+
+        if (query.isBlank()) {
+            return "Não recebi uma pergunta válida para pesquisar."
+        }
+
+        var academicResponse = try {
+            searchEngine.search(query, totalLimit = 8)
+        } catch (error: Exception) {
+            SearchResponse(
+                success = false,
+                query = query,
+                errors = listOf(
+                    error.message ?: "Falha no motor de pesquisa."
+                )
+            )
+        }
+
+        // Se todas as fontes do SearchEngine falharem, tenta novamente
+        // uma vez. A repetição também ocorre fora da interface.
+        if (!academicResponse.success) {
+            val retryResponse = searchRetry.execute(
+                operation = {
+                    searchEngine.search(query, totalLimit = 8)
+                },
+                isSuccessful = { it.success }
+            )
+
+            if (retryResponse != null) {
+                academicResponse = retryResponse
+            }
+        }
+
+        // Pesquisa geral na web, mantida como fonte complementar.
+        val generalResponse = try {
+            googleWebSearch.pesquisar(
+                pergunta = query,
+                quantidade = 6
+            )
+        } catch (error: Exception) {
+            null
+        }
+
+        val generalResults = generalResponse
+            ?.takeIf { it.success }
+            ?.results
+            ?.map { item ->
+                SearchResult(
+                    title = item.title,
+                    url = item.url,
+                    snippet = item.snippet,
+                    source = "Google - busca geral"
+                )
+            }
+            .orEmpty()
+
+        val combinedResults = (generalResults + academicResponse.results)
+            .filter { item ->
+                item.title.isNotBlank() &&
+                    item.url.startsWith("https://", ignoreCase = true)
+            }
+            .distinctBy { it.url.trimEnd('/').lowercase(Locale.ROOT) }
+            .take(12)
+
+        val consulted = academicResponse.sourcesConsulted.toMutableList()
+        if (generalResults.isNotEmpty()) {
+            consulted.add("Google - busca geral")
+        }
+
+        val errors = academicResponse.errors.toMutableList()
+        if (generalResponse != null && !generalResponse.success) {
+            errors.add(
+                "Busca geral: " +
+                    (generalResponse.error ?: "Não foi possível obter resultados.")
+            )
+        }
+
+        val combinedResponse = SearchResponse(
+            success = combinedResults.isNotEmpty(),
+            query = query,
+            results = combinedResults,
+            sourcesConsulted = consulted.distinct(),
+            errors = errors
+        )
+
+        val report = StringBuilder()
+        report.append(combinedResponse.toMollyContext())
+
+        if (combinedResults.isNotEmpty()) {
+            report.appendLine()
+            report.appendLine()
+            report.appendLine(sourceVerifier.verify(combinedResults).toText())
+        }
+
+        if (pesquisaProfunda) {
+            report.appendLine()
+            report.appendLine()
+            report.appendLine(
+                deepSearch.investigate(query, combinedResponse)
+            )
+        }
+
+        val finalReport = report.toString().trim()
+
+        // Histórico de pesquisa separado da memória Obsidian da conversa.
+        searchMemory.save(query, finalReport.take(15000))
+
+        return finalReport
     }
 
     private fun abrirChrome() {
@@ -997,7 +1158,7 @@ private fun addMessage(
                     override fun onEvent(
                         eventType: Int,
                         params: Bundle?
-                    ) {
+                                                ) {
                     }
                 }
             )
@@ -1916,23 +2077,20 @@ private fun addMessage(
                         }
                     }
 
-                    val pesquisa = googleWebSearch.pesquisar(
-                        pergunta = text,
-                        quantidade = 5
-                    )
+                    val pesquisaProfunda = deveFazerPesquisaProfunda(text)
 
-                    contextoPesquisa = if (pesquisa.success) {
-                        "\n\n" +
-                            "PESQUISA NA INTERNET — RESULTADOS ENCONTRADOS:\n" +
-                            pesquisa.paraContextoDaMolly() +
-                            "\nUse esses resultados com cuidado. Não invente informações " +
-                            "que não estejam apoiadas neles e inclua os links relevantes."
-                    } else {
-                        "\n\n" +
-                            "PESQUISA NA INTERNET — NÃO CONCLUÍDA:\n" +
-                            (pesquisa.error ?: "Não foi possível obter resultados.") +
-                            "\nInforme que não conseguiu verificar a informação pela pesquisa. " +
-                            "Não diga que pesquisou e não invente resultados ou fontes."
+                    contextoPesquisa =
+                        if (pesquisaProfunda) {
+                            "\n\nPESQUISA PROFUNDA DA MOLLY SEARCH:\n"
+                        } else {
+                            "\n\nPESQUISA DA MOLLY SEARCH:\n"
+                        } +
+                        executarMollySearch(text, pesquisaProfunda) +
+                        "\nUse os resultados com cuidado. Diferencie fatos de alertas " +
+                        "e incertezas, inclua links das fontes e não invente informações."
+
+                    if (!isRequestActive(requestId)) {
+                        return@Thread
                     }
                 }
 
