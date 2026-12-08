@@ -1,4 +1,3 @@
-
 package com.davi.jarvis.pesquisa
 
 /**
@@ -13,7 +12,8 @@ package com.davi.jarvis.pesquisa
  */
 class DeepSearch(
     private val searchEngine: SearchEngine = SearchEngine(),
-    private val pageReader: PageReader = PageReader()
+    private val pageReader: PageReader = PageReader(),
+    private val contentExtractor: ContentExtractor = ContentExtractor()
 ) {
 
     /**
@@ -35,6 +35,21 @@ class DeepSearch(
             query = query,
             totalLimit = 12
         )
+
+        return investigate(query, response)
+    }
+
+    /**
+     * Continua a pesquisa profunda a partir de resultados já encontrados.
+     * Isso evita repetir chamadas às fontes quando o MainActivity já
+     * executou a pesquisa inicial.
+     */
+    fun investigate(question: String, response: SearchResponse): String {
+        val query = question.trim()
+
+        if (query.isEmpty()) {
+            return "Digite uma pergunta para iniciar a pesquisa."
+        }
 
         if (!response.success || response.results.isEmpty()) {
             return buildString {
@@ -75,7 +90,7 @@ class DeepSearch(
 
         report.appendLine()
         report.appendLine("CONTEÚDO DAS PÁGINAS")
-        
+
         var pagesRead = 0
 
         for (result in response.results) {
@@ -96,7 +111,10 @@ class DeepSearch(
                 report.appendLine()
                 report.appendLine("PÁGINA: ${page.title.ifBlank { result.title }}")
                 report.appendLine("Endereço: ${page.url}")
-                report.appendLine(page.text)
+                report.appendLine("Trechos selecionados para a pergunta:")
+                report.appendLine(
+                    contentExtractor.extract(page.text, query).take(3500)
+                )
             }
         }
 
