@@ -1,3 +1,4 @@
+
 package com.davi.jarvis
 
 import com.davi.jarvis.cerebro.JarvisBrain
@@ -178,18 +179,25 @@ class MainActivity : Activity() {
         getSharedPreferences("jarvis", MODE_PRIVATE)
     }
 
+    // Personalidade, familiaridade e memória emocional simulada da Molly.
+    private val mollyPersonality by lazy {
+        MollyPersonality(applicationContext)
+    }
+
     /*
      * INSTRUÇÕES PRINCIPAIS DA MOLLY
      */
     private val systemPrompt =
-        "Você é a Molly, assistente pessoal de voz do Davi. " +
-        "Responda em português do Brasil, em no máximo 3 frases curtas, " +
-        "de forma simpática, sem markdown e sem asteriscos. " +
-        "Converse naturalmente, como um assistente pessoal inteligente. " +
+        "Você é Molly, assistente pessoal de voz do usuário. " +
+        "Converse em português brasileiro com naturalidade, presença e personalidade. " +
+        "Não limite todas as respostas a três frases: ajuste o tamanho ao assunto e ao ritmo da conversa. " +
+        "Seja espontânea, curiosa, bem-humorada e acolhedora quando combinar com o contexto. " +
         "Responda perguntas, explique assuntos, faça cálculos e ajude com ideias. " +
-        "Quando receber resultados de pesquisa, use-os como base e apresente os links das fontes. " +
+        "Não responda como se toda mensagem fosse apenas um comando; reaja ao que a pessoa contou. " +
+        "Quando receber resultados de pesquisa, use-os como base e apresente links das fontes. " +
         "Se uma pesquisa solicitada falhar ou não trouxer fontes suficientes, avise com honestidade. " +
-        "Nunca invente notícias, valores, datas, resultados ou fontes."
+        "Nunca invente notícias, valores, datas, resultados, lembranças ou fontes. " +
+        "Não force intimidade, não tente controlar relações do usuário e respeite limites."
 
     private val callReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -233,12 +241,18 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private fun emotionalSystemPrompt(message: String): String {
-        val emotionalInstruction =
-            MollyFeelings.instructionFor(message)
+    private fun emotionalSystemPrompt(
+        message: String,
+        memory: String
+    ): String {
+        val personalityInstructions = mollyPersonality.instructionsFor(
+            userMessage = message,
+            existingMemory = memory
+        )
+
         return systemPrompt +
             "\n\n" +
-            emotionalInstruction
+            personalityInstructions
     }
 
     /*
@@ -1152,15 +1166,16 @@ private fun addMessage(
 
                     override fun onPartialResults(
                         partialResults: Bundle?
+
                     ) {
                     }
 
                     override fun onEvent(
                         eventType: Int,
                         params: Bundle?
-                                                ) {
+                    ) {
                     }
-                                    }
+                }
             )
 
             val intent = Intent(
@@ -1668,7 +1683,6 @@ private fun addMessage(
                     continue
                 }
 
-                // Só muda de modelo em falhas que podem ser específicas do modelo.
                 if (
                     code == 404 ||
                     code == 500 ||
@@ -1679,8 +1693,6 @@ private fun addMessage(
                     break
                 }
 
-                // Chave inválida, permissão, limite ou pedido inválido:
-                // mudar o modelo não resolveria esses problemas.
                 return result
             }
         }
@@ -1977,14 +1989,12 @@ private fun addMessage(
             return
         }
 
-        // O cérebro continua identificando ações diretas.
         val comando = jarvisBrain.interpretar(text)
 
         when (comando.tipo) {
 
             JarvisBrain.TipoAcao.ABRIR_CHROME -> {
                 addMessage("VOCÊ", text, true)
-
                 abrirChrome()
 
                 addMessage(
@@ -2033,7 +2043,6 @@ private fun addMessage(
 
             JarvisBrain.TipoAcao.CONVERSAR -> {
                 // Continua para a inteligência artificial.
-                // O Gemini decide se precisa pesquisar.
             }
         }
 
@@ -2062,11 +2071,7 @@ private fun addMessage(
             try {
                 val memory = readMemory().takeLast(3000)
 
-                /*
-                 * Os sentimentos são conectados
-                 * à conversa normal.
-                 */
-                val baseSystem = emotionalSystemPrompt(text)
+                val baseSystem = emotionalSystemPrompt(text, memory)
                 val precisaPesquisar = devePesquisar(text)
 
                 var contextoPesquisa = ""
@@ -2096,15 +2101,7 @@ private fun addMessage(
                 }
 
                 val baseComPesquisa = baseSystem + contextoPesquisa
-
-                val system = if (memory.isBlank()) {
-                    baseComPesquisa
-                } else {
-                    baseComPesquisa +
-                        "\n\nMemória de conversas anteriores. " +
-                        "Use somente quando for relevante:\n" +
-                        memory
-                }
+                val system = baseComPesquisa
 
                 var result = Pair<String?, String>(
                     null,
@@ -2156,11 +2153,7 @@ private fun addMessage(
                     return@Thread
                 }
 
-                /*
-                 * SEGUNDA TENTATIVA: GROQ
-                 *
-                 * A Groq recebe o mesmo system prompt emocional.
-                 */
+                // SEGUNDA TENTATIVA: GROQ
                 if (
                     result.first == null &&
                     groqKey().isNotBlank()
@@ -2216,6 +2209,10 @@ private fun addMessage(
                 }
 
                 saveMemory(text, answer)
+
+                if (result.first != null) {
+                    mollyPersonality.recordInteraction(text, answer)
+                }
 
                 runOnUiThread {
                     if (!isRequestActive(requestId)) {
