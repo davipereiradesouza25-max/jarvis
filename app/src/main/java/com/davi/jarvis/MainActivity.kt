@@ -157,6 +157,15 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val history = JSONArray()
 
+    // ---------- EFEITO DE DIGITAÇÃO DA MOLLY ----------
+
+    private val typingTargets = mutableMapOf<TextView, String>()
+    private val typingPositions = mutableMapOf<TextView, Int>()
+    private val typingJobs = mutableMapOf<TextView, Runnable>()
+
+    // Altere este valor para acelerar ou diminuir a digitação.
+    private var typingSpeedMs = 18L
+
     private var busy = false
     private var listening = false
     private var active = false
@@ -724,6 +733,60 @@ private fun addMessage(
     return bubble
 }
 
+    private fun showTypingText(
+        textView: TextView,
+        completeText: String
+    ) {
+        // O streaming pode enviar vários pedaços antes de a animação terminar.
+        // Guardamos sempre a versão mais recente do texto.
+        typingTargets[textView] = completeText
+
+        if (!typingPositions.containsKey(textView)) {
+            typingPositions[textView] = 0
+            textView.text = ""
+        }
+
+        // Só pode existir uma animação ativa por balão.
+        if (typingJobs.containsKey(textView)) return
+
+        val typingTask = object : Runnable {
+            override fun run() {
+                val target = typingTargets[textView] ?: ""
+
+                val currentPosition =
+                    (typingPositions[textView] ?: 0)
+                        .coerceAtMost(target.length)
+
+                if (currentPosition < target.length) {
+                    val nextPosition = currentPosition + 1
+                    typingPositions[textView] = nextPosition
+
+                    textView.text = target.substring(0, nextPosition)
+
+                    chatScroll.post {
+                        chatScroll.fullScroll(View.FOCUS_DOWN)
+                    }
+
+                    val lastCharacter = target[nextPosition - 1]
+
+                    val delay = when (lastCharacter) {
+                        '.', '!', '?', '…' -> 180L
+                        ',', ';', ':' -> 90L
+                        else -> typingSpeedMs
+                    }
+
+                    handler.postDelayed(this, delay)
+                } else {
+                    textView.text = target
+                    typingJobs.remove(textView)
+                }
+            }
+        }
+
+        typingJobs[textView] = typingTask
+        handler.post(typingTask)
+    }
+
     private fun addProviderMark(
         bubble: LinearLayout?,
         marker: String?
@@ -1208,6 +1271,7 @@ private fun addMessage(
             status.text = "Erro ao iniciar o microfone."
         }
     }
+
 
     private fun speak(text: String) {
 
@@ -2127,19 +2191,16 @@ private fun addMessage(
                             if (liveView == null) {
                                 liveBubble = addMessage(
                                     "Molly",
-                                    partial,
+                                    "",
                                     false
                                 )
 
                                 liveView =
                                     liveBubble?.getChildAt(1) as? TextView
-
-                            } else {
-                                liveView?.text = partial
                             }
 
-                            chatScroll.post {
-                                chatScroll.fullScroll(View.FOCUS_DOWN)
+                            liveView?.let {
+                                showTypingText(it, partial)
                             }
                         }
                     }
@@ -2223,16 +2284,21 @@ private fun addMessage(
 
                     if (result.first != null) {
                         if (liveView == null) {
-                            addMessage(
+                            liveBubble = addMessage(
                                 "Molly",
-                                answer,
-                                false,
-                                providerUsed
+                                "",
+                                false
                             )
-                        } else {
-                            liveView?.text = answer
-                            addProviderMark(liveBubble, providerUsed)
+
+                            liveView =
+                                liveBubble?.getChildAt(1) as? TextView
                         }
+
+                        liveView?.let {
+                            showTypingText(it, answer)
+                        }
+
+                        addProviderMark(liveBubble, providerUsed)
 
                         status.text = "Resposta recebida."
                         speak(answer)
@@ -2313,6 +2379,14 @@ private fun addMessage(
         tts?.stop()
         tts?.shutdown()
         tts = null
+
+        typingJobs.values.forEach { task ->
+            handler.removeCallbacks(task)
+        }
+
+        typingJobs.clear()
+        typingTargets.clear()
+        typingPositions.clear()
 
         handler.removeCallbacksAndMessages(null)
 
