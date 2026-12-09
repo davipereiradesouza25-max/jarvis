@@ -1,3 +1,4 @@
+
 package com.davi.jarvis
 
 import java.text.Normalizer
@@ -40,7 +41,9 @@ object MollyEmotionDetector {
                 "estou mal",
                 "me sinto mal",
                 "quero chorar",
-                "estou chorando"
+                "estou chorando",
+                "me magoaram",
+                "estou sofrendo"
             )
         ),
 
@@ -57,7 +60,8 @@ object MollyEmotionDetector {
                 "sobrecarregado",
                 "sobrecarregada",
                 "crise de ansiedade",
-                "medo do futuro"
+                "medo do futuro",
+                "nao consigo parar de pensar"
             )
         ),
 
@@ -71,7 +75,9 @@ object MollyEmotionDetector {
                 "assustada",
                 "apavorado",
                 "apavorada",
-                "estou assustado"
+                "estou assustado",
+                "estou assustada",
+                "estou com receio"
             )
         ),
 
@@ -89,7 +95,9 @@ object MollyEmotionDetector {
                 "estou brava",
                 "estou estressado",
                 "estou estressada",
-                "com odio"
+                "com odio",
+                "estou revoltado",
+                "estou revoltada"
             )
         ),
 
@@ -105,7 +113,8 @@ object MollyEmotionDetector {
                 "me sinto isolado",
                 "me sinto isolada",
                 "estou abandonado",
-                "estou abandonada"
+                "estou abandonada",
+                "nao tenho amigos"
             )
         ),
 
@@ -123,7 +132,8 @@ object MollyEmotionDetector {
                 "amo conversar com voce",
                 "tenho carinho por voce",
                 "sinto sua falta",
-                "saudade de voce"
+                "saudade de voce",
+                "voce e incrivel"
             )
         ),
 
@@ -143,7 +153,9 @@ object MollyEmotionDetector {
                 "to bem",
                 "que legal",
                 "incrivel",
-                "maravilhoso"
+                "maravilhoso",
+                "estou comemorando",
+                "que felicidade"
             )
         ),
 
@@ -157,7 +169,9 @@ object MollyEmotionDetector {
                 "valeu",
                 "agradeco",
                 "sou grato",
-                "sou grata"
+                "sou grata",
+                "agradecido",
+                "agradecida"
             )
         )
     )
