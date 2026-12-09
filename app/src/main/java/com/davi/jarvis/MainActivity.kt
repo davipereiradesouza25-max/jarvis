@@ -1160,7 +1160,7 @@ private fun addMessage(
                         params: Bundle?
                                                 ) {
                     }
-                }
+                                    }
             )
 
             val intent = Intent(
@@ -1275,7 +1275,8 @@ private fun addMessage(
     private fun isRequestActive(requestId: Int): Boolean {
         return requestId == activeRequestId
     }
-        private fun attachConnection(
+
+    private fun attachConnection(
         requestId: Int,
         connection: HttpURLConnection
     ): Boolean {
