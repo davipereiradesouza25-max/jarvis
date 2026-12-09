@@ -40,7 +40,6 @@ class MollyInterface(
         private val MUTED = Color.rgb(130, 155, 180)
     }
 
-    // Componentes que o MainActivity precisa acessar.
     lateinit var sphere: Sphere3DView
         private set
 
@@ -81,7 +80,8 @@ class MollyInterface(
 
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
+
+            background = StarfieldBackground()
 
             setPadding(
                 dp(14),
@@ -157,7 +157,6 @@ class MollyInterface(
         }
 
         configButton.setOnClickListener {
-
             settingsPanel.visibility =
                 if (settingsPanel.visibility == View.VISIBLE) {
                     View.GONE
@@ -210,7 +209,6 @@ class MollyInterface(
 
         spherePanel.addView(coreLabel)
 
-        // A esfera usa OpenGL ES e seus próprios shaders.
         sphere = Sphere3DView(activity)
 
         spherePanel.addView(
@@ -289,7 +287,7 @@ class MollyInterface(
             clipToPadding = false
 
             background = rounded(
-                Color.rgb(7, 15, 29),
+                Color.argb(155, 7, 15, 29),
                 19,
                 Color.rgb(22, 53, 78)
             )
@@ -321,7 +319,7 @@ class MollyInterface(
             )
 
             background = rounded(
-                Color.rgb(13, 31, 51),
+                Color.argb(185, 13, 31, 51),
                 16,
                 Color.rgb(25, 82, 112)
             )
